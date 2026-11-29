@@ -25,7 +25,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import apparaat_regels, historie, protocol
+from . import apparaat_regels, gezondheid, historie, protocol
 from .apparaten import ApparaatSturing
 from .const import (
     CONF_ADRES,
@@ -77,6 +77,7 @@ ANDERE_HUB_S = 3600   # niet elke minuut opnieuw melden
 
 INFO, GOED, LET_OP, ALARM = 0, 1, 2, 3
 STANDEN = {"on": 1, "auto": 0, "off": -1}
+GEZONDHEID_S = 60     # zo vaak de gezondheidscheck
 SLIM_S = 30           # zo vaak kijken of thermostaten, boilers en witgoed iets anders moeten
 UIT = (STATE_UNAVAILABLE, STATE_UNKNOWN, "off", "idle")
 
@@ -139,6 +140,9 @@ class ZonneburenHub:
         self._volgende_info = 0.0
         self._net_weg_sinds: float | None = None
         self._net_weg_gemeld = False
+        self._gezondheid_minuten: deque = deque(maxlen=30)
+        self._volgende_gezondheid = 0.0
+        self.gezondheid: list[gezondheid.Controle] = []
         self.andere_hub: str | None = None
         self._andere_hub_op = 0.0
         self.ems = EmsUitvoerder(self)
@@ -295,6 +299,9 @@ class ZonneburenHub:
 
         self.hass.async_create_task(self.ems.tik(net, bat, soc))
         self._volg_plan()
+        if nu >= self._volgende_gezondheid:
+            self._volgende_gezondheid = nu + GEZONDHEID_S
+            self._controleer_gezondheid(nu, net, zon, bat, soc)
         if nu >= self._volgende_slim:
             self._volgende_slim = nu + SLIM_S
             self.hass.async_create_task(self._stuur_slim())
@@ -329,6 +336,37 @@ class ZonneburenHub:
         elif not self._net_weg_gemeld and nu - self._net_weg_sinds > NET_WEG_S:
             self._net_weg_gemeld = True
             self._meld(LET_OP, "Net-sensor in Home Assistant geeft al 5 minuten geen waarde")
+
+    def _controleer_gezondheid(self, nu: float, net, zon, bat, soc) -> None:
+        """Elke minuut, passief. Een nieuwe afwijking komt één keer als melding; een opgeloste in het logboek."""
+        laatste = self.ems.laatste
+        self._gezondheid_minuten.append(gezondheid.Minuut(net, zon, bat, soc, laatste.stand if laatste else None,
+                                                          self.ems.mag_sturen() and self.ems.gestart))
+        apparaten = []
+        for i, a in enumerate(self._apparaten()):
+            if not a["enabled"] or not a["host"] or a["type"] != protocol.SOORT_HOME_ASSISTANT:
+                continue
+            staat = self.hass.states.get(a["host"])
+            meting = None
+            if a.get("powerEntity"):
+                meting = self.vermogen_gemeten(a) is not None
+            apparaten.append({"i": i, "naam": a["name"] or a["host"], "meting": meting,
+                              "bereikbaar": staat is not None and staat.state != STATE_UNAVAILABLE})
+        # De netsensor: pas na 5 minuten zonder waarde (dat meldt _controleer_net al, dus hier geen tweede melding).
+        nieuw = gezondheid.controleer(list(self._gezondheid_minuten), net_ok=not self._net_weg_gemeld,
+                                      deye=self.ems.deye.gezondheid() if self.ems.is_deye() else None, apparaten=apparaten,
+                                      prijs_nu=protocol.prijs_nu(self.prijzen, nu) is not None,
+                                      max_soc=self.ems.deye.max_pct() if self.ems.is_deye() else 95)
+        oud = {c.id: c for c in self.gezondheid}
+        for c in nieuw:
+            if c.id not in oud and c.id != "net":
+                self._meld(LET_OP if c.ernst == gezondheid.LET_OP else ALARM, c.tekst)
+        for id_, c in oud.items():
+            if id_ not in {n.id for n in nieuw}:
+                self._log(GOED, f"Opgelost: {c.tekst.split('.')[0].lower()}")
+        if {c.id for c in nieuw} != set(oud):
+            self._volgende_info = 0
+        self.gezondheid = nieuw
 
     @callback
     def _stuur_telemetrie(self, _nu=None) -> None:
@@ -737,6 +775,8 @@ class ZonneburenHub:
             "bediening": self.opties.get(CONF_BEDIENING, True), "regels": True, "vraag": self.vraag, "noodstop": self.noodstop,
             "meldingen": [], "apparaten": self._apparaten_json(), "witgoed": {"appliances": []},
             "ems": self.ems.info(),
+            # Leeg = alles in orde. Met "actie" kan de webapp een knop tonen (opdracht "herstel").
+            "gezondheid": [c.als_dict() for c in self.gezondheid],
         }
 
     def _ha_lijst(self) -> dict:
@@ -774,6 +814,8 @@ class ZonneburenHub:
             await self._beantwoord_wijkvraag(bool(opdracht.get("ja")))
         elif actie == "instellingen":
             fout = self._zet_instellingen(opdracht.get("waarden"))
+        elif actie == "herstel":
+            fout = await self._herstel(opdracht.get("wat"))
         elif actie == "herstart":
             self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
         elif actie == "update":
@@ -787,6 +829,16 @@ class ZonneburenHub:
         if actie not in ("kijk", "gegevens", "zoek"):
             self._volgende_info = 0
             self._bijgewerkt()
+
+    async def _herstel(self, wat) -> str | None:
+        """Een knop uit de gezondheidscheck."""
+        if wat == "herstel_stroom" and self.ems.is_deye():
+            fout = await self.ems.deye.herstel_stromen()
+            if fout is None:
+                self._log(GOED, "Laad- en ontlaadstroom van de batterij hersteld")
+                self._volgende_gezondheid = 0
+            return fout
+        return "onbekende herstelactie"
 
     def _gegevens(self, soort, n) -> tuple[dict | None, str | None]:
         aantal = n if isinstance(n, int) else 24

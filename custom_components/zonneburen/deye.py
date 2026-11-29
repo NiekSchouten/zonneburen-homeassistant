@@ -227,6 +227,30 @@ class DeyeSturing:
         await self.laad()
         return bool(self.opgeslagen)
 
+    def gezondheid(self) -> dict:
+        """Wat de gezondheidscheck van deze omvormer wil weten."""
+        uit: dict = {"sturen": self.ems.gestart}
+        for sleutel, conf in (("laad_a", CONF_TOU_MAX_LAAD_A), ("ontlaad_a", CONF_TOU_MAX_ONTLAAD_A)):
+            if (s := self._staat(self.opties.get(conf))) is not None:
+                uit[sleutel] = _getal(s.state)
+        if (s := self._staat(self.opties.get(CONF_TOU))) is not None:
+            uit["tou_aan"] = s.state == optie([str(o) for o in s.attributes.get("options") or []], "aan")
+        tijden = [s.state[:5] for i in self._lijst(CONF_TOU_TIJD) if (s := self._staat(i))]
+        if tijden:
+            uit["tijden_ok"] = tijden == [t[:5] for t in TIJDEN[:len(tijden)]]
+        return uit
+
+    async def herstel_stromen(self) -> str | None:
+        """Laad- en ontlaadstroom terug op de eigen waarde (of de stroom bij het maximale vermogen). Ook als
+        Zonneburen niet stuurt: een stroom van 0 A laat de accu nooit meer laden."""
+        await self.laad()
+        for entity_id in self.stroom_grenzen():
+            if (waarde := self._eigen_getal(entity_id)) is not None and self._wijkt_af(entity_id, waarde):
+                if fout := await self._dienst(entity_id, waarde):
+                    return fout
+                self._geschreven[entity_id] = time.time()
+        return None
+
     async def bewaar_eigen_stand(self) -> None:
         """De instellingen van nu, als de bewoner ze had. Al bewaard: niets doen (dan zijn het onze waarden)."""
         await self.laad()
