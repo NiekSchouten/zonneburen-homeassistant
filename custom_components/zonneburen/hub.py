@@ -289,8 +289,9 @@ class ZonneburenHub:
         }.items() if v is not None}
         # Terwijl iemand in de webapp kijkt ook het vermogen per apparaat, voor de grafiek "Nu".
         if nu < self._kijken_tot:
+            # Alleen echte metingen: een schatting staat met zijn vlag in de info.
             self.live["ap"] = [[i, round(w)] for i, apparaat in enumerate(self._apparaten())
-                               if apparaat["enabled"] and apparaat["host"] and (w := self._vermogen(apparaat)) is not None]
+                               if apparaat["enabled"] and apparaat["host"] and (w := self.vermogen_gemeten(apparaat)) is not None]
 
         self.hass.async_create_task(self.ems.tik(net, bat, soc))
         self._volg_plan()
@@ -664,6 +665,15 @@ class ZonneburenHub:
             return waarde * 1000 if eenheid == "kW" else waarde
         return apparaat["watts"] if self._is_aan(apparaat["host"]) else None
 
+    def _vermogen_met_bron(self, apparaat: dict) -> tuple[float | None, bool]:
+        """(watt, geschat). Gemeten: de sensor. Zonder sensor: het opgegeven vermogen als hij aan staat, als
+        schatting. Een thermostaat of boiler zonder meting: niets, want "aan" zegt daar niets over wat hij verbruikt."""
+        if (gemeten := self.vermogen_gemeten(apparaat)) is not None:
+            return gemeten, False
+        if protocol.is_domein(apparaat["host"], "climate", "water_heater") or not self._is_aan(apparaat["host"]):
+            return None, False
+        return apparaat["watts"], True
+
     def _vermogen_per_apparaat(self) -> list[list[int]]:
         """[plek, watt] voor elk apparaat: gemeten, of het opgegeven vermogen als hij aan staat. Een thermostaat
         zonder meting telt niet: "aan" zegt daar niets over wat hij verbruikt."""
@@ -703,8 +713,12 @@ class ZonneburenHub:
                      "watts": apparaat["watts"]}
             if apparaat["type"] != protocol.SOORT_HOME_ASSISTANT:
                 regel.update(ok=False, error="Alleen apparaten uit Home Assistant")
-            if (vermogen := self._vermogen(apparaat)) is not None:
+            vermogen, geschat = self._vermogen_met_bron(apparaat)
+            if vermogen is not None:
                 regel["power"] = round(vermogen)
+                if geschat:
+                    # Het opgegeven vermogen, geen meting: de webapp toont het als schatting.
+                    regel["powerGeschat"] = True
             if staat and staat.domain == "light" and any(m != "onoff" for m in staat.attributes.get("supported_color_modes") or []):
                 regel["dimbaar"] = True
                 if (helderheid := staat.attributes.get("brightness")) is not None:

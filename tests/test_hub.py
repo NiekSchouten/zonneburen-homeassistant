@@ -244,7 +244,10 @@ async def test_live_stuurt_vermogen_per_apparaat_als_er_iemand_kijkt(hass, hub):
     hub._bij_bericht(protocol.huis_topic(ADRES, "hub/opdracht"), opdracht("kijk"))
     await hass.async_block_till_done()
     hub._tik()
-    assert hub.live["ap"] == [[0, 2000]]
+    # Zonder vermogenssensor: niet live (alleen metingen), wel als schatting in de info.
+    assert hub.live["ap"] == []
+    regel = hub._apparaten_json()["loads"][0]
+    assert regel["power"] == 2000 and regel["powerGeschat"]
 
 
 async def test_info_meldt_of_apparaten_het_energieplan_volgen(hass, hub):

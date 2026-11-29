@@ -293,3 +293,14 @@ async def test_boiler_al_op_temperatuur_meldt_dat_in_de_status(hass, hub):
     await ronde(hass, hub, d)
     assert d("water_heater", "set_temperature") == []
     assert hub.sturing.status[1].startswith("Al op temperatuur")
+
+
+async def test_boiler_zonder_meting_meldt_geen_vermogen(hass, hub):
+    """Inzichten telde een warmtepompboiler als 60 kWh: aan-tijd maal het opgegeven vermogen. Zonder meting
+    meldt de integratie bij een thermostaat of boiler geen vermogen, en een schatting krijgt een vlag."""
+    zet_boiler(hass, 50, huidig=40)
+    regels = {r["i"]: r for r in hub._apparaten_json()["loads"]}
+    assert "power" not in regels[1]
+    zet_vaat(hass, aan=True, watt=1800)
+    regels = {r["i"]: r for r in hub._apparaten_json()["loads"]}
+    assert regels[2]["power"] == 1800 and "powerGeschat" not in regels[2]

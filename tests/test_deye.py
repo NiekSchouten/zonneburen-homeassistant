@@ -311,3 +311,31 @@ async def test_een_vermogen_uit_een_oude_config_blijft_het_profiel_vermogen(hass
         await hass.async_block_till_done()
     assert entry.options["ems_profiel"] == "vermogen" and entry.options["ems_vermogen"] == "number.accu_setpoint"
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_rust_zelfverbruik_netladen_en_een_herstart_midden_in_rust(hass, hub):
+    """Acceptatie fase 1: na rust, zelfverbruik en netladen staan beide stromen weer op de eigen waarde (200 A),
+    ook als Home Assistant midden in rust herstart. Geen enkele schrijfactie zet een stroom op 0."""
+    from custom_components.zonneburen.deye import DeyeSturing
+
+    d = Diensten(hass)
+    await stuur(hass, hub, "standby", 0, 47)
+    # Herstart midden in rust: een nieuwe sturing, die de bewaarde stand van schijf leest.
+    await hub.ems.async_stop(afsluiten=True)
+    hub.ems.deye = DeyeSturing(hub.ems)
+    hub.ems.gestart = False
+    gezien = 0
+    for stand, bat_w, soc in (("standby", 0, 47), ("zelfverbruik", 1500, 30), ("netladen", -5000, 80)):
+        hub.ems.deye._volgende = 0
+        await stuur(hass, hub, stand, bat_w, soc)
+        # Zoals de omvormer: wat geschreven is, staat er daarna ook.
+        nummers = [c for _, lijst in d.oproepen for c in lijst if c.domain == "number"]
+        for c in nummers[gezien:]:
+            if c.data["entity_id"] in (MAX_LAAD, MAX_ONTLAAD):
+                hass.states.async_set(c.data["entity_id"], str(c.data["value"]), {"min": 0, "max": 350})
+        gezien = len(nummers)
+    geschreven = [(c.data["entity_id"], c.data.get("value")) for c in d.alle]
+    assert not [g for g in geschreven if g[0] in (MAX_LAAD, MAX_ONTLAAD) and g[1] == 0]
+    # Laadstroom precies terug; de ontlaadstroom binnen de schrijfmarge van 5 A (zelfverbruik zet 196 A = 10 kW / 51 V).
+    assert float(hass.states.get(MAX_LAAD).state) == 200 and abs(float(hass.states.get(MAX_ONTLAAD).state) - 200) <= 5
+    assert hub.ems.deye.opgeslagen[MAX_LAAD] == "200" and hub.ems.deye.opgeslagen[MAX_ONTLAAD] == "200"

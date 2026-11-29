@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.4
+
+**Herstart nodig:** ja, er is Python-code gewijzigd.
+
+- **Geen geschat verbruik als meting.** Een boiler of thermostaat zonder vermogenssensor meldt geen vermogen meer.
+  Voorheen telde de webapp de aan-tijd maal het opgegeven vermogen (een warmtepompboiler kwam zo op 60 kWh). Een
+  ander apparaat zonder sensor meldt het opgegeven vermogen met de vlag `powerGeschat`; de webapp toont dat als
+  schatting. Live-vermogen is alleen nog gemeten vermogen.
+- **P1-meter boven de omvormer.** Bij het zoeken naar sensoren gaat een slimme meter (HomeWizard P1, DSMR,
+  P1 Monitor, of een sensor met "p1" in de naam) voor het netvermogen van een omvormer (een CT-klem), ook als het
+  Energie-dashboard die CT gebruikt. Bestaande instellingen veranderen niet; het voorstel geldt bij opnieuw zoeken.
+- **Batterij kon niet laden: ook in het logboek.** De waakhond voor een laad- of ontlaadstroom van 0 A meldt dat
+  nu ook in het logboek in de webapp.
+- Test voor rust → zelfverbruik → netladen met een herstart van Home Assistant midden in rust.
+
 ## 0.10.3
 
 **Herstart nodig:** ja, er is Python-code gewijzigd.
