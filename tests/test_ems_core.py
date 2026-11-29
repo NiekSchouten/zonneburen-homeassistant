@@ -269,9 +269,10 @@ def test_deye_terugleveren_alleen_als_het_mag():
     assert met.werkmodus == ems_core.EXPORT and met.export_w == 3000 and met.max_ontlaad_a == 59 and met.soc == 35
 
 
-def test_deye_standby_zet_laden_en_ontladen_op_nul():
+def test_deye_standby_via_de_programmas_en_nooit_stromen_op_nul():
     wens = _deye(_eigen_plan([ems_core.STANDBY]), T0 + 60, 47)
-    assert (wens.max_laad_a, wens.max_ontlaad_a, wens.vermogen_w, wens.soc) == (0, 0, 0, 47)
+    assert not wens.laden and not wens.netladen_aan and (wens.vermogen_w, wens.soc) == (0, 47)
+    assert wens.max_laad_a is None and wens.max_ontlaad_a is None
 
 
 def test_deye_uit_betekent_de_eigen_instellingen_terug():

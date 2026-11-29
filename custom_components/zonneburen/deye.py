@@ -104,6 +104,7 @@ class DeyeSturing:
         self._geschreven: dict[str, float] = {}
         self._toegepast: str | None = None
         self.zekering_rem_a = 0.0
+        self._nul_gemeld: set[str] = set()
 
     @property
     def hass(self):
@@ -158,6 +159,33 @@ class DeyeSturing:
         waarden = [w for w in waarden if w is not None]
         return max(waarden) if waarden else None
 
+    def stroom_grenzen(self) -> dict[str, float]:
+        """De maximale laad- en ontlaadstroom, met het vermogen dat erbij hoort als er niets bewaard is."""
+        uit = {}
+        for sleutel, watt in ((CONF_TOU_MAX_LAAD_A, self.max_laad_w()), (CONF_TOU_MAX_ONTLAAD_A, self.max_ontlaad_w())):
+            if entity_id := self.opties.get(sleutel):
+                uit[entity_id] = watt
+        return uit
+
+    def _veilige_stroom(self, entity_id: str) -> float | None:
+        """Als de bewaarde waarde ontbreekt of 0 is: de stroom bij het maximale vermogen, binnen wat de entiteit kan."""
+        watt = self.stroom_grenzen().get(entity_id)
+        if watt is None:
+            return None
+        stroom = ems_core.deye_stroom(watt, self.spanning())
+        staat = self._staat(entity_id)
+        return self._binnen_bereik(staat, stroom) if staat else stroom
+
+    def _eigen_getal(self, entity_id: str) -> float | None:
+        """De bewaarde waarde; voor de laad- en ontlaadstroom nooit 0 (dan laadt de accu niet meer)."""
+        waarde = _getal(self.opgeslagen.get(entity_id))
+        if entity_id in self.stroom_grenzen() and (waarde is None or waarde <= 0):
+            return self._veilige_stroom(entity_id)
+        return waarde
+
+    def _bruikbaar_als_eigen(self, entity_id: str, waarde: str) -> bool:
+        return not (entity_id in self.stroom_grenzen() and (_getal(waarde) or 0) <= 0)
+
     def _beheerd(self) -> list[str]:
         """Alles wat Zonneburen bij deze omvormer kan zetten, in de volgorde van schrijven."""
         enkel = [self.opties.get(k) for k in (CONF_TOU_WERKMODUS, CONF_TOU_PATROON, CONF_TOU_NETLADEN, CONF_TOU_STROOM,
@@ -174,13 +202,37 @@ class DeyeSturing:
         self._store = Store(self.hass, 1, f"{DOMAIN}.deye_{self.ems.hub.entry.entry_id}")
         bewaard = await self._store.async_load()
         self.opgeslagen = dict(bewaard.get("waarden") or {}) if isinstance(bewaard, dict) else {}
+        # Een laad- of ontlaadstroom van 0 is nooit de eigen stand (zo bleef een accu twee dagen leeg): weg ermee.
+        if fout := [i for i, w in self.opgeslagen.items() if not self._bruikbaar_als_eigen(i, w)]:
+            for entity_id in fout:
+                del self.opgeslagen[entity_id]
+            _LOGGER.warning("Zonneburen: bewaarde stroom 0 A genegeerd voor %s; bij herstel geldt de stroom bij het maximale vermogen",
+                            ", ".join(fout))
+            await self._sla_op()
+
+    async def _sla_op(self) -> None:
+        if self._store:
+            await self._store.async_save({"waarden": self.opgeslagen, "op": dt_util.utcnow().isoformat()})
+
+    async def _bewaar_voor_schrijven(self, entity_ids: list[str]) -> None:
+        """Wat we gaan veranderen en nog niet bewaard is (bijvoorbeeld een instelling die later beheerd werd):
+        eerst de waarde van nu bewaren, op schijf, zodat die bij herstel terugkomt."""
+        nieuw = {i: s.state for i in entity_ids if i not in self.opgeslagen and (s := self._staat(i))
+                 and self._bruikbaar_als_eigen(i, s.state)}
+        if nieuw:
+            self.opgeslagen.update(nieuw)
+            await self._sla_op()
+
+    async def heeft_eigen_stand(self) -> bool:
+        await self.laad()
+        return bool(self.opgeslagen)
 
     async def bewaar_eigen_stand(self) -> None:
         """De instellingen van nu, als de bewoner ze had. Al bewaard: niets doen (dan zijn het onze waarden)."""
         await self.laad()
         if self.opgeslagen:
             return
-        waarden = {i: s.state for i in self._beheerd() if (s := self._staat(i))}
+        waarden = {i: s.state for i in self._beheerd() if (s := self._staat(i)) and self._bruikbaar_als_eigen(i, s.state)}
         tijden = [waarden.get(i, "")[:5] for i in self._lijst(CONF_TOU_TIJD)]
         laden = {waarden.get(i) for i in self._lijst(CONF_TOU_LADEN)}
         # Stond Zonneburen al te sturen (0.8), dan zijn dit onze waarden: bewaar een veilige eigen stand.
@@ -194,8 +246,7 @@ class DeyeSturing:
                 waarden[s.entity_id] = ct
             _LOGGER.info("Zonneburen: de tijdprogramma's stonden al op Zonneburen; als eigen stand geldt zelfverbruik tot %s %%", round(self.min_pct()))
         self.opgeslagen = waarden
-        if self._store:
-            await self._store.async_save({"waarden": waarden, "op": dt_util.utcnow().isoformat()})
+        await self._sla_op()
 
     async def herstel(self, wissen: bool = False) -> bool:
         """De eigen instellingen van de bewoner terug. Wissen: daarna vergeten (sturing uit, herladen, verwijderen)."""
@@ -229,7 +280,7 @@ class DeyeSturing:
             if not entity_id:
                 return
             if wens.herstel or waarde is None:
-                waarde = _getal(eigen.get(entity_id))
+                waarde = self._eigen_getal(entity_id)
             if waarde is not None:
                 uit.append((entity_id, waarde))
 
@@ -330,12 +381,20 @@ class DeyeSturing:
         if wens.laden and self.zekering_rem_a and not wens.beperking:
             wens.beperking = "zekering"
         self.wens = wens
+        if not wens.herstel and self.opgeslagen:
+            await self._bewaar_voor_schrijven(self._beheerd())
         nieuwe_stand = forceer or wens.stand != self._toegepast
+        # Waakhond: een laad- of ontlaadstroom van 0 zet Zonneburen nooit; staat hij er toch, dan meteen herstellen.
+        op_nul = {i for i in self.stroom_grenzen() if (s := self._staat(i)) and _getal(s.state) == 0}
+        for entity_id in sorted(op_nul - self._nul_gemeld):
+            _LOGGER.warning("Zonneburen: %s staat op 0 A in stand %s; de accu kan zo niet %s. Wordt hersteld.", entity_id,
+                            wens.stand, "laden" if entity_id == self.opties.get(CONF_TOU_MAX_LAAD_A) else "ontladen")
+        self._nul_gemeld = op_nul
         opdrachten = []
         for entity_id, gewenst in self._gewenst(wens):
             if not self._wijkt_af(entity_id, gewenst):
                 continue
-            vrij = nieuwe_stand or nu - self._geschreven.get(entity_id, 0) >= PER_ENTITEIT_S \
+            vrij = nieuwe_stand or entity_id in op_nul or nu - self._geschreven.get(entity_id, 0) >= PER_ENTITEIT_S \
                 or (zekering_anders and entity_id == self.opties.get(CONF_TOU_STROOM))
             if vrij:
                 opdrachten.append((entity_id, gewenst))

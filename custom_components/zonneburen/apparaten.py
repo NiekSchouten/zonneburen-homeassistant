@@ -181,6 +181,13 @@ class ApparaatSturing:
                 self._legionella_gemeld.add(e)
                 self.hub._log(2, f"{apparaat['name'] or e} haalt geen {plan_temp:g} °C: gebruik de desinfectiefunctie van het toestel")
             plan_temp = None
+        elif plan_temp is not None and plan_temp > tmax:
+            # Het plan vraagt meer dan het toestel kan (65 °C bij een boiler tot 60 °C): het maximum van het toestel.
+            if e not in self._legionella_gemeld:
+                self._legionella_gemeld.add(e)
+                self.hub._log(1, f"{apparaat['name'] or e}: het plan vraagt {plan_temp:g} °C, het toestel kan tot {tmax:g} °C; "
+                                 f"Zonneburen stuurt naar {tmax:g} °C")
+            plan_temp = tmax
         # Een boiler die al bijna op temperatuur is, hoeft niet extra te stoken.
         doel = r.thermisch_doel(domein, wens, basis, r.Grenzen(float(a.get("min_temp", 5)), float(a.get("max_temp", 35 if domein == "climate" else 80)),
                                                               stap, staat.state == "cool"), plan_temp, instellingen)
@@ -209,6 +216,13 @@ class ApparaatSturing:
 
         self.status[i] = {r.VERHOGEN: f"Zonneburen stuurt: warmer ({doel:g} °C)" if staat.state != "cool" else f"Zonneburen stuurt: voorkoelen ({doel:g} °C)",
                           r.BESPAREN: f"Zonneburen stuurt: zuiniger ({doel:g} °C)"}.get(wens, f"Normaal ({doel:g} °C)")
+        if domein == "water_heater" and wens == r.VERHOGEN:
+            huidig = a.get("current_temperature")
+            if e in self._overgeslagen:
+                self.status[i] = f"Al op temperatuur ({huidig:g} °C): niet extra stoken" if isinstance(huidig, (int, float)) \
+                    else "Al op temperatuur: niet extra stoken"
+            elif abs(doel - float(doel_nu)) < stap / 2:
+                self.status[i] = f"Plan: opwarmen; de boiler staat al op {doel:g} °C"
         if self.limiet.zelfde(e, doel) or (e not in self.limiet.geschreven and abs(doel - float(doel_nu)) < stap / 2):
             return
         if not await self._mag_schrijven(e, doel, nu, forceer):

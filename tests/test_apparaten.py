@@ -272,3 +272,24 @@ async def test_legionella_alleen_als_de_boiler_dat_haalt(hass, hub):
     assert any("desinfectiefunctie" in r["m"] for r in hub.logboek)
     assert d.uit() == []
 
+
+
+async def test_boiler_nooit_boven_wat_het_toestel_kan(hass, hub):
+    """Het plan vraagt 65 °C (legionella van een elektrische boiler), de warmtepompboiler kan tot 60 °C."""
+    d = Diensten(hass)
+    zet_boiler(hass, 50, huidig=40)
+    stuur(hub, [{"id": "boiler", "stand": "aanraden", "van": 0, "tot": 1800, "apparaat": 1, "actie": "aan", "temp": 65,
+                 "reden": "legionellaspoeling"}])
+    await ronde(hass, hub, d)
+    assert laatste_temp(d, "water_heater", "water_heater.boiler") == 60
+    assert all(c.data["temperature"] <= 60 for c in d("water_heater", "set_temperature"))
+    assert any("kan tot 60" in r["m"] for r in hub.logboek)
+
+
+async def test_boiler_al_op_temperatuur_meldt_dat_in_de_status(hass, hub):
+    d = Diensten(hass)
+    zet_boiler(hass, 50, huidig=50)
+    stuur(hub, [{"id": "boiler", "stand": "aanraden", "van": 0, "tot": 1800, "apparaat": 1, "actie": "aan"}])
+    await ronde(hass, hub, d)
+    assert d("water_heater", "set_temperature") == []
+    assert hub.sturing.status[1].startswith("Al op temperatuur")

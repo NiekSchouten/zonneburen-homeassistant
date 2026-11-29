@@ -175,17 +175,59 @@ async def test_vasthouden_op_de_lading_van_nu(hass, hub):
     assert {d.waarde(i) for i in LADEN} == {"Disabled"} and {d.waarde(i) for i in SOC} == {47}
 
 
-async def test_standby_zet_de_stromen_op_nul_en_daarna_terug(hass, hub):
+async def test_standby_via_de_programmas_en_nooit_stromen_op_nul(hass, hub):
+    zet_deye(hass, laden="Grid", soc=80)
     d = Diensten(hass)
     await stuur(hass, hub, "standby", 0, 47)
-    assert d.waarde(MAX_LAAD) == 0 and d.waarde(MAX_ONTLAAD) == 0 and {d.waarde(i) for i in VERMOGEN} == {0}
+    assert {d.waarde(i) for i in LADEN} == {"Disabled"} and {d.waarde(i) for i in SOC} == {47}
+    assert {d.waarde(i) for i in VERMOGEN} == {0} and d.waarde(NETLADEN) == "off"
+    assert d.waarde(MAX_LAAD) is None and d.waarde(MAX_ONTLAAD) is None
 
+
+async def test_laadstroom_op_nul_zonder_bewaarde_waarde_wordt_hersteld(hass, hub, caplog):
+    """Wat er in november gebeurde: 0.9 zette bij rust beide stromen op 0, de eigen stand (van 0.8) kende de
+    laadstroom niet, dus na rust kwam alleen de ontlaadstroom terug. De accu laadde twee dagen niet."""
+    await stuur(hass, hub, "zelfverbruik", 0, 50)
+    hub.ems.deye.opgeslagen.pop(MAX_LAAD, None)
     zet_deye(hass, max_laad=0, max_ontlaad=0, vermogen=0, tou="Enabled", tijden=ONZE_TIJDEN)
+    d = Diensten(hass)
+    hub.ems.deye._volgende = 0
+    await stuur(hass, hub, "netladen", -5000, 80)
+    assert d.waarde(MAX_LAAD) == 196 and d.waarde(MAX_ONTLAAD) == 200      # 10.000 W / 51 V; eigen 200 A
+    assert "staat op 0 A" in caplog.text
+    assert hub.ems.deye.opgeslagen.get(MAX_LAAD) is None                 # 0 wordt nooit als eigen stand bewaard
+
+
+async def test_een_bewaarde_stroom_van_nul_wordt_niet_teruggezet(hass, hub):
+    await stuur(hass, hub, "zelfverbruik", 0, 50)
+    hub.ems.deye.opgeslagen[MAX_LAAD] = "0"
+    zet_deye(hass, max_laad=0, tou="Enabled", tijden=ONZE_TIJDEN)
     d = Diensten(hass)
     hub.noodstop = True
     await hub.ems.tik(500, 0, 47)
     await hass.async_block_till_done()
-    assert d.waarde(MAX_LAAD) == 200 and d.waarde(MAX_ONTLAAD) == 200 and {d.waarde(i) for i in VERMOGEN} == {8000}
+    assert d.waarde(MAX_LAAD) == 196
+
+
+async def test_wat_later_beheerd_wordt_eerst_bewaard(hass, hub):
+    await stuur(hass, hub, "zelfverbruik", 0, 50)
+    hub.ems.deye.opgeslagen.pop(MAX_ONTLAAD)
+    zet_deye(hass, max_ontlaad=150, tou="Enabled", tijden=ONZE_TIJDEN)
+    hub.ems.deye._volgende = 0
+    await stuur(hass, hub, "zelfverbruik", 0, 50)
+    assert hub.ems.deye.opgeslagen[MAX_ONTLAAD] == "150"
+
+
+async def test_opstarten_met_sturing_uit_zet_de_bewaarde_stand_terug(hass, hub):
+    await stuur(hass, hub, "standby", 0, 47)
+    zet_deye(hass, laden="Disabled", soc=47, vermogen=0, max_laad=0, tou="Enabled", tijden=ONZE_TIJDEN)
+    hub.ems.gestart = False                       # zoals na een herstart midden in het sturen
+    d = Diensten(hass)
+    with patch.object(type(hub.ems), "mag_sturen", return_value=False):
+        await hub.ems.tik(500, 0, 47)
+        await hass.async_block_till_done()
+    assert d.waarde(MAX_LAAD) == 200 and {d.waarde(i) for i in VERMOGEN} == {8000}
+    assert hub.ems.deye.opgeslagen == {}
 
 
 async def test_sturing_uit_zet_precies_de_eigen_instellingen_terug(hass, hub):

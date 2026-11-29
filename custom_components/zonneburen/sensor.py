@@ -7,6 +7,7 @@ import time
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -32,13 +33,34 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZonneburenConfigEntry, v
             voeg_toe([ApparaatPlan(hub, i) for i in nieuw])
 
     nieuwe_apparaten()
+    ruim_wezen_op(hass, hub)
     entry.async_on_unload(async_dispatcher_connect(hass, f"{SIGNAAL_BIJGEWERKT}_{entry.entry_id}", nieuwe_apparaten))
 
 
+@callback
+def ruim_wezen_op(hass: HomeAssistant, hub) -> None:
+    """Een plansensor van een apparaat dat er niet meer is (verwijderd, of de lijst is verschoven), blijft anders
+    voorgoed op "niet beschikbaar" staan. Alleen plekken zonder apparaat: een bestaand apparaat houdt zijn sensor."""
+    register = er.async_get(hass)
+    voorvoegsel = f"{hub.hub_id}_plan_apparaat_"
+    lijst = hub._apparaten()
+    for regel in er.async_entries_for_config_entry(register, hub.entry.entry_id):
+        if regel.domain != "sensor" or not regel.unique_id.startswith(voorvoegsel):
+            continue
+        try:
+            i = int(regel.unique_id[len(voorvoegsel):])
+        except ValueError:
+            continue
+        if i >= len(lijst) or not lijst[i]["enabled"] or not (lijst[i]["host"] or lijst[i]["name"]):
+            register.async_remove(regel.entity_id)
+
+
 def apparaten_in_plan(hub) -> set[int]:
-    # Ook zonder plan (net opgestart): elk gekoppeld apparaat krijgt zijn sensor, anders staat hij op "niet beschikbaar".
-    gekoppeld = {i for i, a in enumerate(hub._apparaten()) if a["enabled"] and a["host"] and not str(a["host"]).startswith("light.")
-                 and a.get("role") != protocol.ROL_LICHT}
+    # Ook zonder plan (net opgestart): elk apparaat met een naam of entiteit krijgt zijn sensor, anders staat hij op
+    # "niet beschikbaar" tot het plan hem noemt. Een apparaat zonder Home Assistant-entiteit (alleen in de webapp
+    # gekoppeld) hoort daar ook bij.
+    gekoppeld = {i for i, a in enumerate(hub._apparaten()) if a["enabled"] and (a["host"] or a["name"])
+                 and not str(a["host"]).startswith("light.") and a.get("role") != protocol.ROL_LICHT}
     plan = hub.ems.plan
     if not plan:
         return gekoppeld
@@ -238,7 +260,11 @@ class ApparaatPlan(ZonneburenEntiteit, SensorEntity):
         super().__init__(hub, f"plan_apparaat_{index}")
         self.index = index
         self._attr_translation_key = None
-        self._attr_name = f"Energieplan {namen(hub).get(index) or f'apparaat {index + 1}'}"
+
+    @property
+    def name(self) -> str:
+        # De naam volgt het apparaat (de entity_id blijft wat hij was).
+        return f"Energieplan {namen(self.hub).get(self.index) or f'apparaat {self.index + 1}'}"
 
     def _blokken(self, nu: float) -> list[dict]:
         return ems_core.apparaat_blokken(self.hub.ems.plan, nu, namen(self.hub), self.index)
