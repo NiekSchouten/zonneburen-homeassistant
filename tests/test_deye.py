@@ -176,6 +176,7 @@ async def test_vasthouden_op_de_lading_van_nu(hass, hub):
 
 
 async def test_standby_via_de_programmas_en_nooit_stromen_op_nul(hass, hub):
+    zet_deye(hass, laden="Grid", soc=80)
     d = Diensten(hass)
     await stuur(hass, hub, "standby", 0, 47)
     assert {d.waarde(i) for i in LADEN} == {"Disabled"} and {d.waarde(i) for i in SOC} == {47}
