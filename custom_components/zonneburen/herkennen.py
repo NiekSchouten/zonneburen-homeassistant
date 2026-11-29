@@ -173,27 +173,22 @@ def zoek_sensoren(entiteiten: list[Entiteit], voorkeuren: dict | None = None) ->
         uit.batterij, uit.batterij_om = vermogen["batterij"][0]
         uit.bron["batterij"] = "dashboard"
 
-    # 2. Bekende slimme meters.
-    if not uit.net:
-        for e in stroom:
-            if e.platform not in METERS or (e.platform == "homewizard" and not _is_p1(e, entiteiten)):
-                continue
-            af, terug = METERS[e.platform]
-            if _heeft(e.tekst, *af) and not _heeft(e.tekst, *NIET_NU, " l1 ", " l2 ", " l3 ", " phase "):
-                uit.net = e.entity_id
-                if terug:
-                    uit.net_terug = next((t.entity_id for t in stroom if t.platform == e.platform and t.apparaat == e.apparaat
-                                          and _heeft(t.tekst, *terug) and not _heeft(t.tekst, *NIET_NU, " l1 ", " l2 ", " l3 ")), None)
-                    if not uit.net_terug:
-                        uit.net = None
-                        continue
-                uit.bron["net"] = "merk"
-                break
+    # 2. Bekende slimme meters. Ook als het dashboard het net van de omvormer (een CT-klem) gebruikt: een echte
+    #    slimme meter meet het hele huis en is dan beter.
+    meter = _slimme_meter(stroom, entiteiten)
+    omvormer_ct = uit.net and uit.net in per_id and per_id[uit.net].platform in ZON_MERKEN
+    if meter and (not uit.net or omvormer_ct):
+        uit.net, uit.net_terug = meter
+        uit.net_om = False
+        uit.bron["net"] = "merk"
 
-    # 3. Trefwoorden, het liefst op het apparaat van de netmeter uit het dashboard.
+    # 3. Trefwoorden, het liefst op het apparaat van de netmeter uit het dashboard. Een P1-meter gaat voor
+    #    het netvermogen van een omvormer.
     if not uit.net:
         uit.net = _beste(stroom, NET_WOORDEN, apparaten.get("net", set()),
-                         verboden=(*ZON_WOORDEN, *BAT_WOORDEN, " export ", " return ", " teruglever", " l1 ", " l2 ", " l3 ", " phase "))
+                         verboden=(*ZON_WOORDEN, *BAT_WOORDEN, " export ", " return ", " teruglever", " l1 ", " l2 ", " l3 ", " phase "),
+                         extra=lambda e: (20 if _heeft(e.tekst, " p1 ", " smart meter ", " slimme meter ") else 0)
+                         - (15 if e.platform in ZON_MERKEN else 0))
         if uit.net:
             uit.bron["net"] = "naam"
     if not uit.zon:
@@ -238,6 +233,23 @@ def zoek_sensoren(entiteiten: list[Entiteit], voorkeuren: dict | None = None) ->
     if uit.verbruik:
         uit.bron["verbruik"] = "naam"
     return uit
+
+
+def _slimme_meter(stroom: list[Entiteit], entiteiten: list[Entiteit]) -> tuple[str, str | None] | None:
+    """Een bekende slimme meter (HomeWizard P1, DSMR, P1 Monitor ...): (afname of netto, teruglevering)."""
+    for e in stroom:
+        if e.platform not in METERS or (e.platform == "homewizard" and not _is_p1(e, entiteiten)):
+            continue
+        af, terug = METERS[e.platform]
+        if not _heeft(e.tekst, *af) or _heeft(e.tekst, *NIET_NU, " l1 ", " l2 ", " l3 ", " phase "):
+            continue
+        if not terug:
+            return e.entity_id, None
+        tl = next((t.entity_id for t in stroom if t.platform == e.platform and t.apparaat == e.apparaat
+                   and _heeft(t.tekst, *terug) and not _heeft(t.tekst, *NIET_NU, " l1 ", " l2 ", " l3 ")), None)
+        if tl:
+            return e.entity_id, tl
+    return None
 
 
 def _is_p1(e: Entiteit, entiteiten: list[Entiteit]) -> bool:

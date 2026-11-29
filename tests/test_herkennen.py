@@ -229,3 +229,19 @@ def test_de_teruglevergrens_wordt_nooit_het_batterijvermogen():
 
 def test_zonder_tijdprogrammas_geen_deye():
     assert zoek_deye([e for e in deye_entiteiten() if "program" not in e.entity_id]) is None
+
+
+def test_p1_meter_gaat_voor_de_ct_van_de_omvormer():
+    """Het Energie-dashboard wees de netsensor van de Deye (een CT-klem) aan; de P1-meter meet het hele huis."""
+    entiteiten = [W("sensor.deye_grid_power", "solarman", "deye", "Grid Power", "grid_power"),
+                  W("sensor.p1_vermogen", "homewizard", "p1", "P1 meter Vermogen", "active_power_w", model="HWE-P1")]
+    voorkeuren = {"energy_sources": [{"type": "grid", "flow_from": [], "flow_to": [],
+                                      "power": [{"stat_rate": "sensor.deye_grid_power", "stat_rate_negate": True}]}]}
+    gevonden = zoek_sensoren(entiteiten, voorkeuren)
+    assert (gevonden.net, gevonden.net_om) == ("sensor.p1_vermogen", False)
+
+
+def test_op_naam_wint_een_p1_sensor_van_de_omvormer():
+    entiteiten = [W("sensor.deye_grid_power", "solarman", "deye", "Grid Power", "grid_power"),
+                  W("sensor.meterkast_p1_power", "esphome", "meterkast", "P1 Power", "p1_power")]
+    assert zoek_sensoren(entiteiten).net == "sensor.meterkast_p1_power"

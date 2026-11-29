@@ -387,8 +387,11 @@ class DeyeSturing:
         # Waakhond: een laad- of ontlaadstroom van 0 zet Zonneburen nooit; staat hij er toch, dan meteen herstellen.
         op_nul = {i for i in self.stroom_grenzen() if (s := self._staat(i)) and _getal(s.state) == 0}
         for entity_id in sorted(op_nul - self._nul_gemeld):
+            richting = "laden" if entity_id == self.opties.get(CONF_TOU_MAX_LAAD_A) else "ontladen"
             _LOGGER.warning("Zonneburen: %s staat op 0 A in stand %s; de accu kan zo niet %s. Wordt hersteld.", entity_id,
-                            wens.stand, "laden" if entity_id == self.opties.get(CONF_TOU_MAX_LAAD_A) else "ontladen")
+                            wens.stand, richting)
+            stroom = "laadstroom" if richting == "laden" else "ontlaadstroom"
+            self.ems.hub._log(2, f"Je batterij kon niet {richting}: de {stroom} stond op 0 A. Zonneburen heeft hem hersteld.")
         self._nul_gemeld = op_nul
         opdrachten = []
         for entity_id, gewenst in self._gewenst(wens):
