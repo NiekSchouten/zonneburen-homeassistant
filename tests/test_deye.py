@@ -339,3 +339,20 @@ async def test_rust_zelfverbruik_netladen_en_een_herstart_midden_in_rust(hass, h
     # Laadstroom precies terug; de ontlaadstroom binnen de schrijfmarge van 5 A (zelfverbruik zet 196 A = 10 kW / 51 V).
     assert float(hass.states.get(MAX_LAAD).state) == 200 and abs(float(hass.states.get(MAX_ONTLAAD).state) - 200) <= 5
     assert hub.ems.deye.opgeslagen[MAX_LAAD] == "200" and hub.ems.deye.opgeslagen[MAX_ONTLAAD] == "200"
+
+
+async def test_gezondheid_ziet_laadstroom_nul_binnen_vijf_minuten_en_herstelt_met_de_knop(hass, hub):
+    """Acceptatie fase 2: de fout uit fase 1 wordt binnen 5 minuten gezien, gemeld, en is met één knop op te lossen."""
+    await stuur(hass, hub, "zelfverbruik", 0, 50)
+    zet_deye(hass, max_laad=0, tou="Enabled", tijden=ONZE_TIJDEN)
+    hub._volgende_gezondheid = 0
+    hub._tik()
+    await hass.async_block_till_done()
+    fout = next(c for c in hub.gezondheid if c.id == "deye_laad_a")
+    assert fout.actie == "herstel_stroom"
+    assert any("laadstroom staat op 0 A" in r["m"] for r in hub.logboek)
+    assert any(c["id"] == "deye_laad_a" for c in hub._info()["gezondheid"])
+
+    d = Diensten(hass)
+    assert await hub._herstel("herstel_stroom") is None
+    assert d.waarde(MAX_LAAD) == 200

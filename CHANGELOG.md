@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.0
+
+**Herstart nodig:** ja, er is Python-code gewijzigd.
+
+- **Gezondheidscheck.** Elke minuut kijkt de integratie, zonder iets te sturen, of alles doet wat het moet:
+  - kan het teken van de netsensor kloppen (meer teruglevering dan zon en batterij samen kan niet);
+  - klopt het teken van de batterijsensor (de lading stijgt niet terwijl hij ontlaadt);
+  - laadt de batterij als het plan van het net laat laden;
+  - Deye: laad- en ontlaadstroom niet op 0 A, tijdprogramma aan, tijden zoals Zonneburen ze zette;
+  - zijn apparaten en hun vermogenssensoren bereikbaar, en is er een stroomprijs voor nu.
+- Een nieuwe afwijking komt één keer als melding (mail of push via de webapp); een opgeloste staat in het logboek.
+- De uitkomst gaat mee naar de webapp (Mijn hub → Gezondheid). Een laadstroom van 0 A los je daar op met
+  **Herstellen** (opdracht `herstel`).
+
 ## 0.10.4
 
 **Herstart nodig:** ja, er is Python-code gewijzigd.
