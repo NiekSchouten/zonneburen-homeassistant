@@ -67,6 +67,7 @@ class EmsUitvoerder:
         self._andere_ems_gemeld = False
         self._bezig = False
         self._vermogens_gemeld = ""
+        self._herstel_volgende = 0.0
 
     # ------------------------------------------------------------------ Instellingen
 
@@ -288,6 +289,12 @@ class EmsUitvoerder:
             await self.deye.herstel(wissen=True)
             self.gestart = False
             self.hub._log(0, "Energieplan: je omvormer staat weer op je eigen instellingen")
+        elif nu >= self._herstel_volgende and await self.deye.heeft_eigen_stand():
+            # Opgestart terwijl sturen uit staat, maar er staat nog een bewaarde stand (Home Assistant viel weg
+            # midden in het sturen): eerst alles terug, laad- en ontlaadstroom voorop.
+            self._herstel_volgende = nu + 300
+            if await self.deye.herstel(wissen=True):
+                self.hub._log(1, "Energieplan staat uit: je omvormer is teruggezet op je eigen instellingen")
 
         if self.hub.verbinding.verbonden and json.dumps(self.vermogens(), sort_keys=True) != self._vermogens_gemeld:
             self.hub._stuur_vermogens()

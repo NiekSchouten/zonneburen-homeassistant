@@ -438,8 +438,10 @@ def deye_wens(plan: Plan | None, vorig: Plan | None, nu: float, soc_nu: float | 
                         netladen_aan=k.stand != ALLEENZON)
 
     if k.stand == STANDBY:
-        # Helemaal stil: niet laden en niet ontladen.
-        return DeyeWens(False, vasthouden, None, STANDBY, PLAN, "", k.bat_w, slot, vermogen_w=0, max_laad_a=0, max_ontlaad_a=0)
+        # Rust via de tijdprogramma's: niet van het net laden (Disabled) en de ondergrens op de lading van nu, dus
+        # niet ontladen. Nooit de laad- of ontlaadstroom op 0: blijft die na een storing staan, dan laadt de accu
+        # dagenlang niet meer. Zon die over is, mag de accu dan nog in.
+        return DeyeWens(False, vasthouden, None, STANDBY, PLAN, "", k.bat_w, slot, vermogen_w=0, netladen_aan=False)
 
     if k.stand == NETONTLADEN:
         watt = min(max(k.bat_w, 0), max_ontlaad_w)

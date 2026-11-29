@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.10.3
+
+**Herstart nodig:** ja, er is Python-code gewijzigd.
+
+- **Deye: de accu laadt weer na "rust".** In de stand *Batterij rust* zette Zonneburen de maximale laad- en
+  ontlaadstroom op 0 A. Daarna kwam alleen de ontlaadstroom terug: de eigen stand was bewaard in 0.8, toen de
+  laadstroom nog niet beheerd werd. De accu kon zo dagen niet laden.
+  - Rust gaat nu via de tijdprogramma's: niet van het net laden (Disabled), de lading van de programma's op de lading
+    van nu. De stromen blijven staan. Zon die over is, mag de accu nog in.
+  - Wat Zonneburen gaat veranderen en nog niet bewaard is, wordt eerst bewaard (op schijf, niet alleen in het geheugen).
+  - Een stroom van 0 A geldt nooit als eigen stand. Ontbreekt er een, dan zet Zonneburen de stroom die bij het
+    maximale vermogen hoort.
+  - Waakhond: staat de laad- of ontlaadstroom op 0 A terwijl Zonneburen stuurt, dan komt er een waarschuwing in het
+    logboek en zet Zonneburen hem meteen terug.
+  - Start Home Assistant terwijl *Energieplan uitvoeren* uit staat, maar er staat nog een bewaarde stand, dan gaat
+    die eerst terug.
+- **Boiler nooit boven wat het toestel kan.** Vraagt het plan 65 °C en kan de boiler tot 60 °C, dan stuurt
+  Zonneburen naar 60 °C en meldt dat één keer. Staat de boiler al op temperatuur, dan staat dat in de status.
+- **Plansensor per apparaat.** Een apparaat zonder Home Assistant-entiteit krijgt meteen zijn sensor; die stond
+  eerst op *niet beschikbaar* tot het plan het apparaat noemde. De naam volgt het apparaat. Een sensor van een
+  apparaat dat er niet meer is, wordt opgeruimd.
+
 ## 0.10.2
 
 **Herstart niet nodig:** alleen de kaarten zijn veranderd. Ververs de browser (Ctrl+F5).
