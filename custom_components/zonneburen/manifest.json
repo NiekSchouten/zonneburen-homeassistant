@@ -19,5 +19,8 @@
   "requirements": [
     "paho-mqtt>=2.1.0"
   ],
-  "version": "0.12.0"
+  "version": "0.13.0",
+  "zeroconf": [
+    "_zbhub._tcp.local."
+  ]
 }

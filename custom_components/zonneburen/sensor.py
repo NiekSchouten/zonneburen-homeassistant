@@ -13,11 +13,16 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import ZonneburenConfigEntry, ems_core, protocol
-from .const import SIGNAAL_BIJGEWERKT
+from .const import CONF_SOORT, SIGNAAL_BIJGEWERKT, SOORT_LINK
 from .entiteit import ZonneburenEntiteit
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ZonneburenConfigEntry, voeg_toe: AddEntitiesCallback) -> None:
+    if entry.data.get(CONF_SOORT) == SOORT_LINK:
+        from .link import async_setup_sensoren
+
+        await async_setup_sensoren(entry, voeg_toe)
+        return
     hub = entry.runtime_data
     voeg_toe([WijkOverschot(hub), Beursprijs(hub), GedeeldDezeWeek(hub), Energieplan(hub), VerwachteBesparing(hub), Buurtbatterij(hub)])
 

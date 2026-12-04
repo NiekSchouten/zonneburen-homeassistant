@@ -12,10 +12,11 @@ from . import paneel
 from homeassistant.helpers import entity_registry as er
 
 from . import herkennen
-from .const import CONF_EMS_PROFIEL, CONF_EMS_VERMOGEN, DOMAIN, PROFIEL_DEYE, PROFIEL_VERMOGEN
+from .const import CONF_EMS_PROFIEL, CONF_EMS_VERMOGEN, CONF_SOORT, DOMAIN, PROFIEL_DEYE, PROFIEL_VERMOGEN, SOORT_LINK
 from .hub import ZonneburenHub
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.DATETIME, Platform.SENSOR, Platform.SWITCH]
+LINK_PLATFORMS = [Platform.SENSOR]
 
 type ZonneburenConfigEntry = ConfigEntry[ZonneburenHub]
 
@@ -58,7 +59,19 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+def is_link(entry: ConfigEntry) -> bool:
+    return entry.data.get(CONF_SOORT) == SOORT_LINK
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ZonneburenConfigEntry) -> bool:
+    if is_link(entry):
+        from .link import LinkCoordinator
+
+        coordinator = LinkCoordinator(hass, entry)
+        await coordinator.async_config_entry_first_refresh()
+        entry.runtime_data = coordinator  # type: ignore[assignment]
+        await hass.config_entries.async_forward_entry_setups(entry, LINK_PLATFORMS)
+        return True
     hub = ZonneburenHub(hass, entry)
     await hub.async_start()
     entry.runtime_data = hub
@@ -68,9 +81,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZonneburenConfigEntry) -
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ZonneburenConfigEntry) -> bool:
+    if is_link(entry):
+        return await hass.config_entries.async_unload_platforms(entry, LINK_PLATFORMS)
     if gelukt := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await entry.runtime_data.async_stop()
-        andere = [e for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id != entry.entry_id and e.state is ConfigEntryState.LOADED]
+        andere = [e for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id != entry.entry_id and e.state is ConfigEntryState.LOADED and not is_link(e)]
         if not andere:
             paneel.verwijder(hass)
     return gelukt

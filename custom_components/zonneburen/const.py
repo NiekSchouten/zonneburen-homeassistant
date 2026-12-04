@@ -1,7 +1,7 @@
 """Vaste waarden van de Zonneburen-integratie."""
 
 DOMAIN = "zonneburen"
-VERSIE = "0.11.0"
+VERSIE = "0.13.0"
 
 # De webapp herkent hieraan een software-hub: geen firmware, bijwerken gaat via de Marketplace.
 FIRMWARE = f"ha-{VERSIE}"
@@ -15,6 +15,15 @@ CONF_MQTT_HOST = "mqtt_host"
 CONF_MQTT_POORT = "mqtt_poort"
 CONF_MQTT_GEBRUIKER = "mqtt_gebruiker"
 CONF_MQTT_WACHTWOORD = "mqtt_wachtwoord"
+
+# Soort koppeling (entry.data). Zonder: Home Assistant als hub van het huis, gekoppeld met de wijk.
+# SOORT_LINK: een Zonneburen Link op het netwerk, alleen uitlezen (link.py).
+CONF_SOORT = "soort"
+SOORT_LINK = "link"
+CONF_LINK_ADRES = "link_adres"
+CONF_LINK_ID = "link_id"
+CONF_LINK_NAAM = "link_naam"
+CONF_LINK_WACHTWOORD = "link_wachtwoord"
 
 # Keuzes van de bewoner; staan in entry.options, zodat de webapp ze ook kan wijzigen.
 CONF_NET = "net"

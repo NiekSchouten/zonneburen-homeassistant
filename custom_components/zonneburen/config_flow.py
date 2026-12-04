@@ -11,11 +11,12 @@ import logging
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import device_registry as dr, entity_registry as er, instance_id, selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from . import herkennen, protocol
 from .const import (
@@ -29,6 +30,7 @@ from .const import (
     CONF_TOU_SPANNING, CONF_TOU_STROOM, CONF_TOU_TIJD, PROFIEL_DEYE, PROFIEL_VERMOGEN,
     CONF_TOU_FASEN, CONF_TOU_MAX_EXPORT, CONF_TOU_MAX_LAAD_A, CONF_TOU_MAX_LAAD_W, CONF_TOU_MAX_ONTLAAD_A,
     CONF_TOU_MAX_ONTLAAD_W, CONF_TOU_NETLADEN, CONF_TOU_PATROON, CONF_TOU_TERUGLEVEREN, CONF_TOU_VERMOGEN, CONF_TOU_WERKMODUS,
+    CONF_LINK_ADRES, CONF_LINK_ID, CONF_LINK_NAAM, CONF_LINK_WACHTWOORD, CONF_SOORT, SOORT_LINK,
 )
 from .koppelen import KoppelFout, koppel
 
@@ -451,8 +453,107 @@ class ZonneburenConfigFlow(_Stappen, ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._gekoppeld: dict = {}
         self._opties: dict = {}
+        self._link: dict = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Wat koppel je: de wijk (Home Assistant als hub), of een Zonneburen Link op je netwerk."""
+        return self.async_show_menu(step_id="user", menu_options=["wijk", "link"])
+
+    # ---------------------------------------------------------------- Zonneburen Link op het netwerk
+
+    async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
+        """De Link meldt zich als _zbhub._tcp met zijn ID en naam."""
+        link_id = discovery_info.properties.get("id")
+        if not link_id:
+            return self.async_abort(reason="geen_link")
+        adres = discovery_info.host if discovery_info.port in (None, 80) else f"{discovery_info.host}:{discovery_info.port}"
+        await self.async_set_unique_id(f"link_{link_id}")
+        self._abort_if_unique_id_configured(updates={CONF_LINK_ADRES: adres})   # nieuw IP-adres: gewoon bijwerken
+        naam = discovery_info.properties.get("naam") or "Zonneburen Link"
+        self._link = {CONF_SOORT: SOORT_LINK, CONF_LINK_ADRES: adres, CONF_LINK_ID: link_id, CONF_LINK_NAAM: naam}
+        self.context["title_placeholders"] = {"naam": naam}
+        return await self.async_step_link_bevestigen()
+
+    async def async_step_link_bevestigen(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is None:
+            return self.async_show_form(step_id="link_bevestigen", description_placeholders={
+                "naam": self._link[CONF_LINK_NAAM], "adres": self._link[CONF_LINK_ADRES]})
+        return await self._link_controleren()
+
+    async def async_step_link(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Met de hand: het adres van de Link (zoals op het display of in de router)."""
+        fouten: dict[str, str] = {}
+        if user_input is not None:
+            adres = user_input[CONF_LINK_ADRES].strip().removeprefix("http://").rstrip("/")
+            from .link import LinkFout, lees
+
+            try:
+                status = await lees(self.hass, adres, user_input.get(CONF_LINK_WACHTWOORD), "/api/status")
+            except LinkFout as fout:
+                fouten["base"] = "link_" + fout.reden
+            else:
+                if not status.get("id"):
+                    fouten["base"] = "link_niet_bereikbaar"
+                else:
+                    await self.async_set_unique_id(f"link_{status['id']}")
+                    self._abort_if_unique_id_configured(updates={CONF_LINK_ADRES: adres})
+                    self._link = {CONF_SOORT: SOORT_LINK, CONF_LINK_ADRES: adres, CONF_LINK_ID: status["id"],
+                                  CONF_LINK_NAAM: status.get("name") or "Zonneburen Link"}
+                    if user_input.get(CONF_LINK_WACHTWOORD):
+                        self._link[CONF_LINK_WACHTWOORD] = user_input[CONF_LINK_WACHTWOORD]
+                    return await self._link_controleren()
+        return self.async_show_form(step_id="link", errors=fouten, data_schema=vol.Schema({
+            vol.Required(CONF_LINK_ADRES): str,
+            vol.Optional(CONF_LINK_WACHTWOORD): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+        }))
+
+    async def async_step_link_wachtwoord(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """De meetwaarden staan op de Link achter het beheerwachtwoord."""
+        fouten: dict[str, str] = {}
+        if user_input is not None:
+            self._link[CONF_LINK_WACHTWOORD] = user_input[CONF_LINK_WACHTWOORD]
+            resultaat = await self._link_controleren(fouten)
+            if resultaat is not None:
+                return resultaat
+        return self.async_show_form(step_id="link_wachtwoord", errors=fouten, description_placeholders={
+            "naam": self._link.get(CONF_LINK_NAAM, "Zonneburen Link")}, data_schema=vol.Schema({
+            vol.Required(CONF_LINK_WACHTWOORD): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+        }))
+
+    async def _link_controleren(self, fouten: dict[str, str] | None = None) -> ConfigFlowResult | None:
+        """Eén keer uitlezen; daarna aanmaken (of bij herauthenticatie bijwerken)."""
+        from .link import LinkFout, lees
+
+        try:
+            await lees(self.hass, self._link[CONF_LINK_ADRES], self._link.get(CONF_LINK_WACHTWOORD))
+        except LinkFout as fout:
+            if fout.reden == "wachtwoord":
+                if fouten is not None:
+                    fouten["base"] = "link_wachtwoord"
+                    return None
+                return await self.async_step_link_wachtwoord()
+            if fouten is not None:
+                fouten["base"] = "link_niet_bereikbaar"
+                return None
+            return self.async_abort(reason="link_niet_bereikbaar")
+        if self.source == SOURCE_REAUTH:
+            return self.async_update_reload_and_abort(self._get_reauth_entry(), data_updates={
+                CONF_LINK_WACHTWOORD: self._link.get(CONF_LINK_WACHTWOORD)})
+        return self.async_create_entry(title=self._link[CONF_LINK_NAAM], data=self._link)
+
+    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
+        """Het beheerwachtwoord van de Link is gewijzigd, of de meetwaarden staan er nu achter."""
+        self._link = dict(entry_data)
+        return await self.async_step_link_wachtwoord()
+
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+        return config_entry.data.get(CONF_SOORT) != SOORT_LINK
+
+    # ---------------------------------------------------------------- de wijk: Home Assistant als hub
+
+    async def async_step_wijk(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         fouten: dict[str, str] = {}
         if user_input is not None:
             apparaat = protocol.apparaat_id(await instance_id.async_get(self.hass))
@@ -471,7 +572,7 @@ class ZonneburenConfigFlow(_Stappen, ConfigFlow, domain=DOMAIN):
                 return await self.async_step_sensoren()
 
         return self.async_show_form(
-            step_id="user",
+            step_id="wijk",
             data_schema=vol.Schema({
                 vol.Required(CONF_SERVER, default=STANDAARD_SERVER): str,
                 vol.Required(CONF_CODE): str,

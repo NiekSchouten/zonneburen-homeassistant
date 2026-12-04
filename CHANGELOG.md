@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.0
+
+**Herstart nodig:** ja, er is Python-code gewijzigd en Home Assistant moet de nieuwe netwerkmelding leren kennen.
+
+- **Zonneburen Link vanzelf gevonden.** Staat er een Zonneburen Link op je netwerk, dan meldt Home Assistant *Gevonden:
+  Zonneburen Link*. Na *Toevoegen* krijg je een apparaat met de sensoren van de slimme meter: netvermogen, vermogen,
+  spanning en stroom per fase, afname en teruglevering totaal en gas. Ze zijn direct bruikbaar in het Energie-dashboard.
+  Er komen alleen sensoren voor wat de Link meet. Home Assistant leest alleen; de Link blijft zelf meten, sturen en plannen.
+- Staan de meetwaarden op de Link achter het beheerwachtwoord, dan vraagt Home Assistant dat wachtwoord. Wijzig je het
+  later, dan vraagt Home Assistant het opnieuw.
+- **Toevoegen begint met een keuze:** *Mijn huis met de wijk* (zoals voorheen) of *Een Zonneburen Link op mijn
+  netwerk* (met de hand, als hij niet vanzelf verschijnt).
+
 ## 0.12.0
 
 **Herstart nodig:** ja, er is Python-code gewijzigd. Daarna bij Zonneburen → Configureren → Sensoren de netsensor en de
