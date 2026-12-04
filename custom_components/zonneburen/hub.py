@@ -47,6 +47,8 @@ from .const import (
     CONF_NAAM,
     CONF_NET,
     CONF_NET_OM,
+    CONF_NET_RESERVE,
+    CONF_NET_RESERVE_OM,
     CONF_NET_TERUG,
     CONF_OVERIG,
     CONF_SOC,
@@ -141,6 +143,7 @@ class ZonneburenHub:
         self._net_weg_sinds: float | None = None
         self._net_weg_gemeld = False
         self._gezondheid_minuten: deque = deque(maxlen=30)
+        self.net_bron: str | None = None
         self._volgende_gezondheid = 0.0
         self.gezondheid: list[gezondheid.Controle] = []
         self.andere_hub: str | None = None
@@ -256,13 +259,24 @@ class ZonneburenHub:
             waarde *= 1000
         return -waarde if omdraaien else waarde
 
-    def net_w(self) -> float | None:
-        """Positief is afname. Met twee sensoren (DSMR, P1 Monitor) het verschil van afname en teruglevering."""
+    def _net_hoofd(self) -> float | None:
         net = self._watt(CONF_NET, self.opties.get(CONF_NET_OM, False))
         if net is None or not self.opties.get(CONF_NET_TERUG):
             return net
         terug = self._watt(CONF_NET_TERUG)
         return None if terug is None else net - terug
+
+    def net_w(self) -> float | None:
+        """Positief is afname. Met twee sensoren (DSMR, P1 Monitor) het verschil van afname en teruglevering.
+        Geeft de netsensor geen waarde, dan de reserve (bijvoorbeeld de P1-meter naast de meter van de omvormer);
+        net_bron zegt welke het werd: "net", "reserve" of None."""
+        net = self._net_hoofd()
+        if net is not None:
+            self.net_bron = "net"
+            return net
+        reserve = self._watt(CONF_NET_RESERVE, self.opties.get(CONF_NET_RESERVE_OM, False)) if self.opties.get(CONF_NET_RESERVE) else None
+        self.net_bron = "reserve" if reserve is not None else None
+        return reserve
 
     @callback
     def _tik(self, _nu=None) -> None:
@@ -285,6 +299,7 @@ class ZonneburenHub:
         vandaag = self.dagen.vandaag(dt_util.now().date())
         self.live = {k: v for k, v in {
             "valid": net is not None, "src": "ha", "ts": int(nu), "age": 0, "meter": False,
+            "netbron": self.net_bron if self.net_bron != "net" else None,
             "pv": _rond(zon), "grid": _rond(net), "bat": _rond(bat), "soc": _rond(soc), "load": _rond(verbruik),
             "wijk_net": _rond(self.wijk_overschot),
             "pv_today": round(vandaag["pv"], 1), "load_today": round(vandaag["load"], 1),
@@ -354,6 +369,7 @@ class ZonneburenHub:
                               "bereikbaar": staat is not None and staat.state != STATE_UNAVAILABLE})
         # De netsensor: pas na 5 minuten zonder waarde (dat meldt _controleer_net al, dus hier geen tweede melding).
         nieuw = gezondheid.controleer(list(self._gezondheid_minuten), net_ok=not self._net_weg_gemeld,
+                                      net_reserve=self.net_bron == "reserve",
                                       deye=self.ems.deye.gezondheid() if self.ems.is_deye() else None, apparaten=apparaten,
                                       prijs_nu=protocol.prijs_nu(self.prijzen, nu) is not None,
                                       max_soc=self.ems.deye.max_pct() if self.ems.is_deye() else 95)

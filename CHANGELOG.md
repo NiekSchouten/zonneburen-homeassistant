@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.12.0
+
+**Herstart nodig:** ja, er is Python-code gewijzigd. Daarna bij Zonneburen → Configureren → Sensoren de netsensor en de
+reserve controleren.
+
+- **Reserve-netsensor.** Een tweede netsensor die het overneemt als de eerste geen waarde geeft. Bij een Deye wordt het
+  netvermogen van de Deye de netsensor (die leest de meter op de hoofdaansluiting, zoals een Eastron, zelf uit: sneller
+  en nauwkeuriger) en de P1-meter de reserve. Bij andere omvormers blijft de P1-meter voorop en wordt het netvermogen
+  van de omvormer de reserve.
+- **Waarschuwing.** Draait de integratie op de reserve, dan meldt de gezondheidscheck dat (ook in de webapp), en de
+  energieplan-sensor krijgt het attribuut `waarschuwing`. Zonder enige netmeting staat daar dat het plan met een
+  verwachting rekent. Het live-bericht naar de server krijgt `netbron` (`reserve` of leeg).
+- De sturing kijkt naar de leeftijd van de sensor die echt meet (de reserve als die het overnam).
+
 ## 0.11.0
 
 **Herstart nodig:** ja, er is Python-code gewijzigd.

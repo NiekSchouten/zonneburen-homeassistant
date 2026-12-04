@@ -44,3 +44,10 @@ def test_apparaten_prijs_en_netsensor():
                                                     {"i": 3, "naam": "Auto", "bereikbaar": True, "meting": False}],
                        prijs_nu=False)
     assert ids(uit) == {"net", "apparaat_2", "meting_3", "prijs"}
+
+
+def test_net_van_de_reserve_is_een_let_op():
+    minuten = [g.Minuut(net=500, zon=0, bat=200, soc=60) for _ in range(5)]
+    controles = g.controleer(minuten, net_ok=True, net_reserve=True)
+    assert "net_reserve" in ids(controles)
+    assert all(c.ernst == g.LET_OP for c in controles if c.id == "net_reserve")

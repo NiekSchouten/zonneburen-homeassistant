@@ -26,7 +26,9 @@
           "soc": "Battery state of charge (optional)",
           "verbruik": "House consumption (optional)",
           "wijk_automatisch": "Join automatically when the neighbourhood has a surplus",
-          "bediening": "Allow control from the web app"
+          "bediening": "Allow control from the web app",
+          "net_reserve": "Reserve grid sensor",
+          "net_reserve_omdraaien": "Invert the reserve sign"
         },
         "data_description": {
           "net": "The power from your smart meter, positive when importing. If your meter has import and export separately (like DSMR), pick the import here.",
@@ -38,7 +40,9 @@
           "soc": "How full the battery is, in percent.",
           "verbruik": "You can leave this empty: Zonneburen then works it out itself.",
           "wijk_automatisch": "When the neighbourhood has power to spare, Home Assistant switches on your chosen devices by itself. Off: you get a notification to confirm first.",
-          "bediening": "Lets you switch devices in Home Assistant on and off from the web app."
+          "bediening": "Lets you switch devices in Home Assistant on and off from the web app.",
+          "net_reserve": "Used when the grid sensor has no value, e.g. the P1 meter next to the inverter's meter. Optional.",
+          "net_reserve_omdraaien": "Tick if this sensor is positive on export."
         }
       },
       "apparaten": {
@@ -184,7 +188,9 @@
           "soc": "Battery state of charge (optional)",
           "verbruik": "House consumption (optional)",
           "wijk_automatisch": "Join automatically when the neighbourhood has a surplus",
-          "bediening": "Allow control from the web app"
+          "bediening": "Allow control from the web app",
+          "net_reserve": "Reserve grid sensor",
+          "net_reserve_omdraaien": "Invert the reserve sign"
         },
         "data_description": {
           "net": "The power from your smart meter, positive when importing. If your meter has import and export separately (like DSMR), pick the import here.",
@@ -196,7 +202,9 @@
           "soc": "How full the battery is, in percent.",
           "verbruik": "You can leave this empty: Zonneburen then works it out itself.",
           "wijk_automatisch": "When the neighbourhood has power to spare, Home Assistant switches on your chosen devices by itself. Off: you get a notification to confirm first.",
-          "bediening": "Lets you switch devices in Home Assistant on and off from the web app."
+          "bediening": "Lets you switch devices in Home Assistant on and off from the web app.",
+          "net_reserve": "Used when the grid sensor has no value, e.g. the P1 meter next to the inverter's meter. Optional.",
+          "net_reserve_omdraaien": "Tick if this sensor is positive on export."
         }
       },
       "apparaten": {

@@ -231,17 +231,40 @@ def test_zonder_tijdprogrammas_geen_deye():
     assert zoek_deye([e for e in deye_entiteiten() if "program" not in e.entity_id]) is None
 
 
-def test_p1_meter_gaat_voor_de_ct_van_de_omvormer():
-    """Het Energie-dashboard wees de netsensor van de Deye (een CT-klem) aan; de P1-meter meet het hele huis."""
+def test_deye_uit_het_dashboard_blijft_het_net_met_de_p1_als_reserve():
+    """Het Energie-dashboard wees de netsensor van de Deye aan. De Deye leest de meter op de hoofdaansluiting zelf
+    (sneller dan P1): die blijft de netsensor, met het teken uit het dashboard; de P1-meter wordt de reserve."""
     entiteiten = [W("sensor.deye_grid_power", "solarman", "deye", "Grid Power", "grid_power"),
                   W("sensor.p1_vermogen", "homewizard", "p1", "P1 meter Vermogen", "active_power_w", model="HWE-P1")]
     voorkeuren = {"energy_sources": [{"type": "grid", "flow_from": [], "flow_to": [],
                                       "power": [{"stat_rate": "sensor.deye_grid_power", "stat_rate_negate": True}]}]}
     gevonden = zoek_sensoren(entiteiten, voorkeuren)
-    assert (gevonden.net, gevonden.net_om) == ("sensor.p1_vermogen", False)
+    assert (gevonden.net, gevonden.net_om) == ("sensor.deye_grid_power", True)
+    assert (gevonden.net_reserve, gevonden.net_reserve_om) == ("sensor.p1_vermogen", False)
 
 
 def test_op_naam_wint_een_p1_sensor_van_de_omvormer():
     entiteiten = [W("sensor.deye_grid_power", "solarman", "deye", "Grid Power", "grid_power"),
                   W("sensor.meterkast_p1_power", "esphome", "meterkast", "P1 Power", "p1_power")]
     assert zoek_sensoren(entiteiten).net == "sensor.meterkast_p1_power"
+
+
+def test_deye_blijft_het_net_en_de_p1_wordt_de_reserve():
+    # De Deye leest de meter op de hoofdaansluiting (Eastron) zelf uit: sneller dan de P1-meter.
+    entiteiten = [W("sensor.deye_grid_power", "solarman", "deye", "Deye Grid Power"),
+                  W("sensor.p1_meter_vermogen", "homewizard", "p1", "P1 meter Vermogen", "active_power_w", model="HWE-P1")]
+    voorkeuren = {"energy_sources": [
+        {"type": "grid", "flow_from": [], "flow_to": [], "power": [{"stat_rate": "sensor.deye_grid_power"}]}]}
+    gevonden = zoek_sensoren(entiteiten, voorkeuren)
+    assert gevonden.net == "sensor.deye_grid_power"
+    assert gevonden.net_reserve == "sensor.p1_meter_vermogen" and not gevonden.net_reserve_om
+
+
+def test_andere_omvormer_p1_voorop_en_de_ct_als_reserve():
+    entiteiten = [W("sensor.goodwe_grid_power", "goodwe", "goodwe", "GoodWe Grid Power"),
+                  W("sensor.p1_meter_vermogen", "homewizard", "p1", "P1 meter Vermogen", "active_power_w", model="HWE-P1")]
+    voorkeuren = {"energy_sources": [
+        {"type": "grid", "flow_from": [], "flow_to": [], "power": [{"stat_rate": "sensor.goodwe_grid_power", "stat_rate_negate": True}]}]}
+    gevonden = zoek_sensoren(entiteiten, voorkeuren)
+    assert gevonden.net == "sensor.p1_meter_vermogen"
+    assert (gevonden.net_reserve, gevonden.net_reserve_om) == ("sensor.goodwe_grid_power", True)

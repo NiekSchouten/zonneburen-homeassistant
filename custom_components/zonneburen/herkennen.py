@@ -78,6 +78,8 @@ class Sensoren:
     net: str | None = None
     net_terug: str | None = None
     net_om: bool = False
+    net_reserve: str | None = None      # als de netsensor geen waarde geeft
+    net_reserve_om: bool = False
     zon: str | None = None
     batterij: str | None = None
     batterij_om: bool = False
@@ -101,6 +103,9 @@ BATTERIJ_LADEN_POSITIEF = ("huawei_solar", "victron", "victron_mqtt", "victron_b
 
 NET_WOORDEN = (" grid ", " net power ", " netto ", " p1 ", " smart meter ", " slimme meter ", " meter power ")
 # Omvormers waarvan het vermogen vaak gewoon "AC power" of "active power" heet.
+# Integraties voor een Deye (en de Sunsynk, dezelfde omvormer)
+DEYE_PLATFORMS = ("solarman", "deye", "sunsynk")
+
 ZON_MERKEN = ("solaredge", "solaredge_modbus_multi", "sma", "fronius", "goodwe", "huawei_solar", "growatt_server", "growatt_local",
               "enphase_envoy", "apsystems", "apsystems_ecur", "hoymiles_wifi", "opendtu", "solarman", "solax", "foxess", "sungrow",
               "omnik_inverter", "zeversolar", "solis", "solis_modbus", "sunsynk", "deye", "solarlog", "fusion_solar", "saj_modbus")
@@ -175,9 +180,18 @@ def zoek_sensoren(entiteiten: list[Entiteit], voorkeuren: dict | None = None) ->
 
     # 2. Bekende slimme meters. Ook als het dashboard het net van de omvormer (een CT-klem) gebruikt: een echte
     #    slimme meter meet het hele huis en is dan beter.
+    #    Een Deye leest de meter op de hoofdaansluiting (Eastron of CT) zelf uit, sneller dan een P1-meter: dan
+    #    blijft de Deye de netsensor en wordt de P1-meter de reserve. Bij andere merken andersom.
     meter = _slimme_meter(stroom, entiteiten)
     omvormer_ct = uit.net and uit.net in per_id and per_id[uit.net].platform in ZON_MERKEN
-    if meter and (not uit.net or omvormer_ct):
+    deye_net = omvormer_ct and per_id[uit.net].platform in DEYE_PLATFORMS
+    if meter and deye_net and not meter[1]:
+        uit.net_reserve, uit.net_reserve_om = meter[0], False
+        uit.bron["net_reserve"] = "merk"
+    elif meter and (not uit.net or omvormer_ct):
+        if omvormer_ct:
+            uit.net_reserve, uit.net_reserve_om = uit.net, uit.net_om
+            uit.bron["net_reserve"] = "dashboard"
         uit.net, uit.net_terug = meter
         uit.net_om = False
         uit.bron["net"] = "merk"
