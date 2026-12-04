@@ -56,7 +56,7 @@ De knop opent Zonneburen meteen in je eigen Home Assistant. Werkt hij niet, voeg
 [![Zonneburen toevoegen aan Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=zonneburen)
 
 Klik op de knop hierboven, of ga naar **Instellingen → Apparaten en diensten → Integratie
-toevoegen** en kies **Zonneburen**.
+toevoegen** en kies **Zonneburen**. Kies daarna **Mijn huis met de wijk**.
 
 1. **Koppelcode.** Maak in de webapp bij **Mijn hub** een koppelcode aan en vul die in. Het adres
    van de webapp laat je staan.
@@ -95,6 +95,27 @@ Herkent Home Assistant iets niet goed, kies het dan zelf: alle velden blijven ge
 
 Wil je later iets aanpassen of een nieuw apparaat toevoegen? Kies bij de integratie **Configureren**.
 Je krijgt dan een menu: *Meters*, *Apparaten zoeken* en *Thuisbatterij laten sturen*.
+
+### Heb je een Zonneburen Link?
+
+Dan hoef je niets in te vullen. Home Assistant vindt de Link vanzelf op je netwerk en meldt **Gevonden: Zonneburen Link**
+onder Apparaten en diensten. Klik op **Toevoegen**. Je krijgt de sensoren van de slimme meter, direct bruikbaar in het
+Energie-dashboard:
+
+- het netvermogen;
+- vermogen, spanning en stroom per fase;
+- afname en teruglevering totaal;
+- gas.
+
+Home Assistant leest alleen; de Link blijft zelf meten, sturen en plannen.
+
+- **Verschijnt hij niet?** Kies bij het toevoegen van Zonneburen **Een Zonneburen Link op mijn netwerk** en vul het
+  adres in.
+- **Achter het beheerwachtwoord?** Staan de meetwaarden op de Link achter het beheerwachtwoord, dan vraagt Home
+  Assistant dat wachtwoord.
+
+Liever de standaardintegratie? De Link werkt ook als P1-gateway: voeg **DSMR Slimme Meter** toe, kies *Netwerk* en
+vul het adres van de Link en poort 23 in.
 
 ## 3. Energieplan voor je batterij (optioneel)
 

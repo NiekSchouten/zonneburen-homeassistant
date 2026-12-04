@@ -13,6 +13,7 @@ GEKOPPELD = {"adres": "De Kreekrug 9", "host": "zonopzwaagdijk.nl", "poort": 888
 
 async def test_koppelen_en_sensoren_kiezen(hass):
     resultaat = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    resultaat = await hass.config_entries.flow.async_configure(resultaat["flow_id"], {"next_step_id": "wijk"})
     assert resultaat["type"] is FlowResultType.FORM
 
     with patch("custom_components.zonneburen.config_flow.koppel", return_value=GEKOPPELD) as koppel, \
@@ -35,6 +36,7 @@ async def test_koppelen_en_sensoren_kiezen(hass):
 
 async def test_onbekende_code_geeft_een_melding(hass):
     resultaat = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    resultaat = await hass.config_entries.flow.async_configure(resultaat["flow_id"], {"next_step_id": "wijk"})
     with patch("custom_components.zonneburen.config_flow.koppel", side_effect=KoppelFout("code_onbekend")):
         resultaat = await hass.config_entries.flow.async_configure(
             resultaat["flow_id"], {"server": "https://zonopzwaagdijk.nl", "code": "fout"})
@@ -55,6 +57,7 @@ async def test_vult_zelf_in_en_neemt_apparaten_en_batterij_mee(hass):
     hass.states.async_set("water_heater.boiler", "eco", {"temperature": 55, "max_temp": 75, "friendly_name": "Boiler"})
 
     resultaat = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    resultaat = await hass.config_entries.flow.async_configure(resultaat["flow_id"], {"next_step_id": "wijk"})
     with patch("custom_components.zonneburen.config_flow.koppel", return_value=GEKOPPELD), \
             patch("custom_components.zonneburen.async_setup_entry", return_value=True):
         resultaat = await hass.config_entries.flow.async_configure(

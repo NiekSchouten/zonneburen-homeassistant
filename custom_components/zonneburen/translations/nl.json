@@ -1,7 +1,16 @@
 {
   "config": {
+    "flow_title": "{naam}",
     "step": {
       "user": {
+        "title": "Wat wil je koppelen?",
+        "description": "Kies wat je met Home Assistant wilt verbinden.",
+        "menu_options": {
+          "wijk": "Mijn huis met de wijk (Home Assistant als hub)",
+          "link": "Een Zonneburen Link op mijn netwerk"
+        }
+      },
+      "wijk": {
         "title": "Stap 1: koppelen met Zonneburen",
         "description": "Open de Zonneburen-webapp, ga naar **Mijn hub** en maak een koppelcode aan. Vul die code hier in.",
         "data": {
@@ -11,6 +20,28 @@
         "data_description": {
           "server": "Laat dit staan, tenzij je wijk een eigen webapp heeft.",
           "code": "De code uit de webapp. Hoofd- of kleine letters maakt niet uit."
+        }
+      },
+      "link": {
+        "title": "Zonneburen Link toevoegen",
+        "description": "Meestal hoef je dit niet te doen: Home Assistant vindt een Link vanzelf. Vul anders het adres van de Link in, zoals op de instelpagina of in je router.",
+        "data": {
+          "link_adres": "Adres van de Link",
+          "link_wachtwoord": "Beheerwachtwoord (alleen als de meetwaarden erachter staan)"
+        },
+        "data_description": {
+          "link_adres": "Bijvoorbeeld 192.168.1.50 of zonneburen-hub.local."
+        }
+      },
+      "link_bevestigen": {
+        "title": "Zonneburen Link gevonden",
+        "description": "**{naam}** staat op je netwerk ({adres}). Toevoegen? Je krijgt sensoren voor het net, de fasen, de meterstanden en gas, direct bruikbaar in het Energie-dashboard. Home Assistant leest alleen: de Link blijft zelf meten, sturen en plannen."
+      },
+      "link_wachtwoord": {
+        "title": "Beheerwachtwoord van de Link",
+        "description": "Op **{naam}** staan de meetwaarden achter het beheerwachtwoord. Vul het in om ze te lezen.",
+        "data": {
+          "link_wachtwoord": "Beheerwachtwoord"
         }
       },
       "sensoren": {
@@ -158,10 +189,15 @@
       "niet_bereikbaar": "De webapp is niet bereikbaar. Controleer het adres en je internetverbinding.",
       "geen_https": "Het adres moet met https:// beginnen.",
       "geen_vermogen": "Kies onder Details het getal waarmee je batterij wordt gestuurd.",
-      "geen_programmas": "Kies minstens de keuzes voor laden en de getallen voor de lading van de programma's."
+      "geen_programmas": "Kies minstens de keuzes voor laden en de getallen voor de lading van de programma's.",
+      "link_niet_bereikbaar": "De Link is niet bereikbaar op dit adres.",
+      "link_wachtwoord": "Het beheerwachtwoord klopt niet."
     },
     "abort": {
-      "already_configured": "Dit huis is al gekoppeld."
+      "already_configured": "Dit huis is al gekoppeld.",
+      "geen_link": "Dit is geen Zonneburen Link.",
+      "link_niet_bereikbaar": "De Link is niet bereikbaar.",
+      "reauth_successful": "Het wachtwoord is bijgewerkt."
     }
   },
   "options": {
@@ -351,6 +387,45 @@
       },
       "buurtbatterij": {
         "name": "Buurtbatterij"
+      },
+      "link_grid": {
+        "name": "Net vermogen"
+      },
+      "link_grid_l1": {
+        "name": "Net L1"
+      },
+      "link_grid_l2": {
+        "name": "Net L2"
+      },
+      "link_grid_l3": {
+        "name": "Net L3"
+      },
+      "link_v_l1": {
+        "name": "Spanning L1"
+      },
+      "link_v_l2": {
+        "name": "Spanning L2"
+      },
+      "link_v_l3": {
+        "name": "Spanning L3"
+      },
+      "link_a_l1": {
+        "name": "Stroom L1"
+      },
+      "link_a_l2": {
+        "name": "Stroom L2"
+      },
+      "link_a_l3": {
+        "name": "Stroom L3"
+      },
+      "link_imp_total": {
+        "name": "Afname totaal"
+      },
+      "link_exp_total": {
+        "name": "Teruglevering totaal"
+      },
+      "link_gas_total": {
+        "name": "Gas totaal"
       }
     },
     "switch": {

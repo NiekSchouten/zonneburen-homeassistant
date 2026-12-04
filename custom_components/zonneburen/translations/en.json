@@ -1,7 +1,16 @@
 {
   "config": {
+    "flow_title": "{naam}",
     "step": {
       "user": {
+        "title": "What do you want to connect?",
+        "description": "Choose what to connect to Home Assistant.",
+        "menu_options": {
+          "wijk": "My home with the neighbourhood (Home Assistant as hub)",
+          "link": "A Zonneburen Link on my network"
+        }
+      },
+      "wijk": {
         "title": "Step 1: connect to Zonneburen",
         "description": "Open the Zonneburen web app, go to **My hub** and create a pairing code. Enter that code here.",
         "data": {
@@ -11,6 +20,28 @@
         "data_description": {
           "server": "Leave this as is, unless your neighbourhood has its own web app.",
           "code": "The code from the web app. Upper or lower case doesn't matter."
+        }
+      },
+      "link": {
+        "title": "Add a Zonneburen Link",
+        "description": "Usually not needed: Home Assistant finds a Link by itself. Otherwise enter the address of the Link, as shown on its settings page or in your router.",
+        "data": {
+          "link_adres": "Address of the Link",
+          "link_wachtwoord": "Admin password (only if readings are protected)"
+        },
+        "data_description": {
+          "link_adres": "For example 192.168.1.50 or zonneburen-hub.local."
+        }
+      },
+      "link_bevestigen": {
+        "title": "Zonneburen Link found",
+        "description": "**{naam}** is on your network ({adres}). Add it? You get sensors for the grid, the phases, the meter readings and gas, ready for the Energy dashboard. Home Assistant only reads: the Link keeps measuring, controlling and planning by itself."
+      },
+      "link_wachtwoord": {
+        "title": "Admin password of the Link",
+        "description": "On **{naam}** the readings are protected by the admin password. Enter it to read them.",
+        "data": {
+          "link_wachtwoord": "Admin password"
         }
       },
       "sensoren": {
@@ -158,10 +189,15 @@
       "niet_bereikbaar": "The web app cannot be reached. Check the address and your internet connection.",
       "geen_https": "The address must start with https://.",
       "geen_vermogen": "Under Details, pick the number that controls your battery.",
-      "geen_programmas": "Choose at least the charging selects and the state-of-charge numbers of the programs."
+      "geen_programmas": "Choose at least the charging selects and the state-of-charge numbers of the programs.",
+      "link_niet_bereikbaar": "The Link cannot be reached at this address.",
+      "link_wachtwoord": "The admin password is incorrect."
     },
     "abort": {
-      "already_configured": "This house is already connected."
+      "already_configured": "This house is already connected.",
+      "geen_link": "This is not a Zonneburen Link.",
+      "link_niet_bereikbaar": "The Link cannot be reached.",
+      "reauth_successful": "The password has been updated."
     }
   },
   "options": {
@@ -351,6 +387,45 @@
       },
       "buurtbatterij": {
         "name": "Neighbourhood battery"
+      },
+      "link_grid": {
+        "name": "Grid power"
+      },
+      "link_grid_l1": {
+        "name": "Grid L1"
+      },
+      "link_grid_l2": {
+        "name": "Grid L2"
+      },
+      "link_grid_l3": {
+        "name": "Grid L3"
+      },
+      "link_v_l1": {
+        "name": "Voltage L1"
+      },
+      "link_v_l2": {
+        "name": "Voltage L2"
+      },
+      "link_v_l3": {
+        "name": "Voltage L3"
+      },
+      "link_a_l1": {
+        "name": "Current L1"
+      },
+      "link_a_l2": {
+        "name": "Current L2"
+      },
+      "link_a_l3": {
+        "name": "Current L3"
+      },
+      "link_imp_total": {
+        "name": "Energy import total"
+      },
+      "link_exp_total": {
+        "name": "Energy export total"
+      },
+      "link_gas_total": {
+        "name": "Gas total"
       }
     },
     "switch": {
