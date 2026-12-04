@@ -24,7 +24,7 @@ from .const import (
     CONF_EMS_PROFIEL, CONF_TOU, PROFIEL_DEYE,
     CONF_BEDIENING, CONF_EMS_AAN, CONF_EMS_LADEN_POSITIEF, CONF_EMS_MAX_LAAD_W, CONF_EMS_MAX_ONTLAAD_W, CONF_EMS_MODUS,
     CONF_EMS_MODUS_STUREN, CONF_EMS_MODUS_TERUG, CONF_EMS_NETDOEL, CONF_EMS_ONTLAAD, CONF_EMS_RICHTING, CONF_EMS_RICHTING_LADEN,
-    CONF_EMS_RICHTING_ONTLADEN, CONF_EMS_RICHTING_STOP, CONF_EMS_VERMOGEN, CONF_EMS_ZEKERING_A, CONF_NET, DOMAIN,
+    CONF_EMS_RICHTING_ONTLADEN, CONF_EMS_RICHTING_STOP, CONF_EMS_VERMOGEN, CONF_EMS_ZEKERING_A, CONF_NET, CONF_NET_RESERVE, DOMAIN,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -116,8 +116,13 @@ class EmsUitvoerder:
             return "A"
         return "B" if self._traag() else "A"
 
+    def _net_entiteit(self) -> str:
+        """De netsensor die nu meet: de reserve als de eerste geen waarde geeft."""
+        sleutel = CONF_NET_RESERVE if getattr(self.hub, "net_bron", "net") == "reserve" else CONF_NET
+        return self.opties.get(sleutel) or ""
+
     def _traag(self) -> bool:
-        staat = self.hub.hass.states.get(self.opties.get(CONF_NET) or "")
+        staat = self.hub.hass.states.get(self._net_entiteit())
         if not staat:
             return True
         laatst = getattr(staat, "last_reported", None) or staat.last_updated
@@ -213,7 +218,7 @@ class EmsUitvoerder:
     # ------------------------------------------------------------------ Regelen
 
     def _leeftijd(self) -> float:
-        staat = self.hub.hass.states.get(self.opties.get(CONF_NET) or "")
+        staat = self.hub.hass.states.get(self._net_entiteit())
         if not staat or staat.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return 1e9
         laatst = getattr(staat, "last_reported", None) or staat.last_updated
@@ -453,6 +458,12 @@ class EmsUitvoerder:
             uit["geweigerd"] = self.geweigerd
         if self.fout:
             uit["fout"] = self.fout
+        # Netmeting: van de reserve, of helemaal niet. Dan rekent het plan met minder zekere cijfers.
+        bron = getattr(self.hub, "net_bron", "net")
+        if bron == "reserve":
+            uit["waarschuwing"] = "De netsensor geeft geen waarde: het plan gebruikt nu de reserve-meter."
+        elif bron is None and self.hub.opties.get(CONF_NET):
+            uit["waarschuwing"] = "Geen netmeting: het plan rekent met een verwachting voor het verbruik. Kijk of je meter verbinding heeft."
         # Terugkoppeling: wat het plan vraagt, wat er echt is gezet, en waarom het eventueel minder is.
         if self.laatste is not None:
             uit["gevraagd_vermogen_w"] = round(self.laatste.bat_w)

@@ -23,7 +23,7 @@ from .const import (
     CONF_EMS_LADEN_POSITIEF, CONF_EMS_MAX_LAAD_W, CONF_EMS_MAX_ONTLAAD_W, CONF_EMS_MODUS, CONF_EMS_MODUS_STUREN,
     CONF_EMS_MODUS_TERUG, CONF_EMS_NETDOEL, CONF_EMS_ONTLAAD, CONF_EMS_RICHTING, CONF_EMS_RICHTING_LADEN,
     CONF_EMS_RICHTING_ONTLADEN, CONF_EMS_RICHTING_STOP, CONF_EMS_VERMOGEN, CONF_EMS_ZEKERING_A, CONF_MQTT_GEBRUIKER,
-    CONF_MQTT_HOST, CONF_MQTT_POORT, CONF_MQTT_WACHTWOORD, CONF_NET, CONF_NET_OM, CONF_NET_TERUG, CONF_SERVER, CONF_SOC,
+    CONF_MQTT_HOST, CONF_MQTT_POORT, CONF_MQTT_WACHTWOORD, CONF_NET, CONF_NET_OM, CONF_NET_RESERVE, CONF_NET_RESERVE_OM, CONF_NET_TERUG, CONF_SERVER, CONF_SOC,
     CONF_VERBRUIK, CONF_WIJK_AUTOMATISCH, CONF_ZON, DOMAIN, SENSOREN, STANDAARD_SERVER,
     CONF_EMS_PROFIEL, CONF_TOU, CONF_TOU_LADEN, CONF_TOU_MAX_PCT, CONF_TOU_MIN_PCT, CONF_TOU_MIN_SOC, CONF_TOU_SOC,
     CONF_TOU_SPANNING, CONF_TOU_STROOM, CONF_TOU_TIJD, PROFIEL_DEYE, PROFIEL_VERMOGEN,
@@ -114,6 +114,8 @@ def _sensoren_schema(standaard: dict) -> vol.Schema:
         vol.Required(CONF_NET, description=_voorstel(standaard.get(CONF_NET))): _vermogen(),
         vol.Optional(CONF_NET_TERUG, description=_voorstel(standaard.get(CONF_NET_TERUG))): _vermogen(),
         vol.Optional(CONF_NET_OM, default=bool(standaard.get(CONF_NET_OM))): bool,
+        vol.Optional(CONF_NET_RESERVE, description=_voorstel(standaard.get(CONF_NET_RESERVE))): _vermogen(),
+        vol.Optional(CONF_NET_RESERVE_OM, default=bool(standaard.get(CONF_NET_RESERVE_OM))): bool,
         vol.Optional(CONF_ZON, description=_voorstel(standaard.get(CONF_ZON))): _vermogen(),
         vol.Optional(CONF_BATTERIJ, description=_voorstel(standaard.get(CONF_BATTERIJ))): _vermogen(),
         vol.Optional(CONF_BATTERIJ_OM, default=bool(standaard.get(CONF_BATTERIJ_OM))): bool,
@@ -222,7 +224,7 @@ class _Stappen:
     async def async_step_sensoren(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         await self._herken()
         if user_input is not None:
-            for sleutel in (*SENSOREN, CONF_NET_OM, CONF_BATTERIJ_OM, CONF_WIJK_AUTOMATISCH, CONF_BEDIENING):
+            for sleutel in (*SENSOREN, CONF_NET_OM, CONF_NET_RESERVE_OM, CONF_BATTERIJ_OM, CONF_WIJK_AUTOMATISCH, CONF_BEDIENING):
                 self._opties[sleutel] = user_input.get(sleutel)
             return await self._volgende("sensoren")
 
@@ -231,6 +233,7 @@ class _Stappen:
         if gevonden and not standaard.get(CONF_NET):
             # Alleen bij een leeg formulier: wat de bewoner al koos, blijft staan.
             standaard.update({CONF_NET: gevonden.net, CONF_NET_TERUG: gevonden.net_terug, CONF_NET_OM: gevonden.net_om,
+                              CONF_NET_RESERVE: gevonden.net_reserve, CONF_NET_RESERVE_OM: gevonden.net_reserve_om,
                               CONF_ZON: gevonden.zon, CONF_BATTERIJ: gevonden.batterij, CONF_BATTERIJ_OM: gevonden.batterij_om,
                               CONF_SOC: gevonden.soc, CONF_VERBRUIK: gevonden.verbruik})
         return self.async_show_form(  # type: ignore[attr-defined]

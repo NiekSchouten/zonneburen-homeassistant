@@ -85,13 +85,16 @@ def volgt_netladen_niet(minuten: list[Minuut], max_soc: float) -> bool:
     return all(m.bat > -100 for m in laatste)
 
 
-def controleer(minuten: list[Minuut], *, net_ok: bool, deye: dict | None = None, apparaten: list[dict] | None = None,
+def controleer(minuten: list[Minuut], *, net_ok: bool, net_reserve: bool = False, deye: dict | None = None, apparaten: list[dict] | None = None,
                prijs_nu: bool = True, max_soc: float = 90) -> list[Controle]:
     """Alle controles van nu. deye: {"laad_a": .., "ontlaad_a": .., "tou_aan": bool|None, "tijden_ok": bool|None,
     "sturen": bool}. apparaten: [{"naam": .., "bereikbaar": bool, "meting": bool|None}] (meting None = geen sensor)."""
     uit: list[Controle] = []
     if not net_ok:
         uit.append(Controle("net", FOUT, "Je slimme meter geeft geen waarde. Zonder netmeting kan Zonneburen niet sturen."))
+    elif net_reserve:
+        uit.append(Controle("net_reserve", LET_OP, "Je netsensor geeft geen waarde. Zonneburen meet het net nu met de reserve; "
+                                                   "het plan en de sturing lopen door. Kijk of de meter weer verbinding heeft."))
     elif net_teken_verdacht(minuten):
         uit.append(Controle("net_teken", LET_OP, "Je netsensor meldt meer teruglevering dan je zon en batterij kunnen leveren. "
                                                  "Waarschijnlijk staat het teken andersom: zet 'Omdraaien' bij de netsensor."))

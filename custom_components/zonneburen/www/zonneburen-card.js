@@ -888,6 +888,7 @@
         </div>
         <div class="nu-zin" style="--k:${PLAN_KLEUR[(rijen.find((r) => r.t <= nu && nu < r.t + KWARTIER) || {}).stand] || KLEUR.grijs}"><i></i>Nu: ${esc(st.state)}${a.afwijking ? ` <small>(${esc(a.afwijking)})</small>` : ""}</div>
         ${a.geweigerd ? `<div class="zb-melding">Plan geweigerd: ${esc(a.geweigerd)}</div>` : ""}
+        ${a.waarschuwing ? `<div class="zb-melding">${esc(a.waarschuwing)}</div>` : ""}
         ${a.fout ? `<div class="zb-melding">${esc(a.fout)}</div>` : ""}
         ${tijdlijn}
         <div class="legenda">
@@ -1350,6 +1351,7 @@
         </div>
         ${volgende.length ? `<div class="straks">${volgende.map((b) => `<span style="--k:${PLAN_KLEUR[b.stand] || KLEUR.grijs}"><i></i>${dagTijd(b.van)} · ${esc(b.zin || PLAN_ZIN[b.stand] || b.stand)}</span>`).join("")}</div>` : ""}
         ${a.geweigerd ? `<div class="zb-melding">Plan geweigerd: ${esc(a.geweigerd)}</div>` : ""}
+        ${a.waarschuwing ? `<div class="zb-melding">${esc(a.waarschuwing)}</div>` : ""}
         ${a.fout ? `<div class="zb-melding">${esc(a.fout)}</div>` : ""}
         ${knoppen}
       </ha-card>`;

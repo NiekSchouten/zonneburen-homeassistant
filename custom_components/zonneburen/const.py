@@ -23,6 +23,9 @@ CONF_BATTERIJ = "batterij"
 CONF_SOC = "soc"
 CONF_VERBRUIK = "verbruik"
 CONF_NET_OM = "net_omdraaien"
+# Een tweede netsensor als de eerste geen waarde geeft (bijvoorbeeld de P1-meter naast de meter van de omvormer)
+CONF_NET_RESERVE = "net_reserve"
+CONF_NET_RESERVE_OM = "net_reserve_omdraaien"
 CONF_BATTERIJ_OM = "batterij_omdraaien"
 CONF_BEDIENING = "bediening"
 CONF_WIJK_AUTOMATISCH = "wijk_automatisch"
@@ -84,6 +87,6 @@ EMS_OPTIES = (CONF_EMS_AAN, CONF_EMS_VERMOGEN, CONF_EMS_NETDOEL, CONF_EMS_LADEN_
 # Slimme meters met afname en teruglevering in twee sensoren (DSMR, P1 Monitor): het net is het verschil.
 CONF_NET_TERUG = "net_terug"
 
-SENSOREN = (CONF_NET, CONF_NET_TERUG, CONF_ZON, CONF_BATTERIJ, CONF_SOC, CONF_VERBRUIK)
+SENSOREN = (CONF_NET, CONF_NET_TERUG, CONF_NET_RESERVE, CONF_ZON, CONF_BATTERIJ, CONF_SOC, CONF_VERBRUIK)
 
 SIGNAAL_BIJGEWERKT = f"{DOMAIN}_bijgewerkt"

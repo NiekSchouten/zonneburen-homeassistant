@@ -389,3 +389,18 @@ async def test_schema_en_wijk_komen_in_de_sensoren(hass, hub):
     assert wijk.attributes["mijn_adres"] == ADRES and wijk.attributes["huizen"][0]["status"] == "deelt"
     bb = next(s for s in hass.states.async_all("sensor") if s.attributes.get("zonneburen") == "buurtbatterij")
     assert bb.state == "42" and bb.attributes["gedeeld_nu_watt"] == 800
+
+
+async def test_net_valt_terug_op_de_reserve(hass, hub):
+    """De netsensor (Deye) geeft geen waarde: dan de reserve (P1), en net_bron zegt dat."""
+    hass.states.async_set("sensor.deye_net", "650", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.p1", "640", {"unit_of_measurement": "W"})
+    hass.config_entries.async_update_entry(hub.entry, options={**hub.entry.options, "net": "sensor.deye_net", "net_reserve": "sensor.p1"})
+    assert hub.net_w() == 650 and hub.net_bron == "net"
+
+    hass.states.async_set("sensor.deye_net", "unavailable")
+    assert hub.net_w() == 640 and hub.net_bron == "reserve"
+    assert "reserve" in hub.ems.info()["waarschuwing"]
+
+    hass.states.async_set("sensor.p1", "unavailable")
+    assert hub.net_w() is None and hub.net_bron is None
