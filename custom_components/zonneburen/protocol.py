@@ -93,8 +93,10 @@ def bouw_ack(adres: str, commando: str, resultaat: str, tijdstip: str) -> str:
     return json.dumps({"adres": adres, "commando": commando, "resultaat": resultaat, "tijdstip": tijdstip})
 
 
-def bouw_antwoord(opdracht_id: str, fout: str | None, data: dict | None) -> str:
+def bouw_antwoord(opdracht_id: str, fout: str | None, data: dict | None, van: str | None = None) -> str:
     antwoord: dict = {"id": opdracht_id, "ok": fout is None}
+    if van:
+        antwoord["van"] = van
     if fout:
         antwoord["fout"] = fout
     if data is not None:
@@ -211,6 +213,31 @@ def lees_weekrapport(payload: bytes | str, adres: str) -> dict | None:
         "huizen": int(bericht.get("totaal_huizen") or 0),
         "bespaard_euro": float(bericht.get("wijk_bespaard_euro") or 0),
     }
+
+
+def voor_mij(opdracht: dict, eigen_id: str) -> bool:
+    """Meerdere hubs in één huis: een opdracht met "aan" is alleen voor die hub. Zonder "aan" voor iedereen."""
+    aan = opdracht.get("aan")
+    return not isinstance(aan, str) or not aan or aan.lower() == eigen_id.lower()
+
+
+def lees_rollen(payload: bytes | str) -> tuple[str, frozenset[str]] | None:
+    """hub/rollen (retained): (regelaar, alle hubs van het huis). Leeg = geen rollen: dan regelt deze hub.
+    None bij een kapot bericht (dan blijft de vorige stand)."""
+    if not payload:
+        return "", frozenset()
+    bericht = lees_json(payload)
+    if bericht is None:
+        return None
+    regelaar = bericht.get("regelaar")
+    if not isinstance(regelaar, str):
+        return None
+    meekijkers = [m for m in bericht.get("meekijkers") or [] if isinstance(m, str)]
+    return regelaar, frozenset([regelaar, *meekijkers]) if regelaar else frozenset(meekijkers)
+
+
+def is_meekijker(regelaar: str, eigen_id: str) -> bool:
+    return bool(regelaar) and regelaar.lower() != eigen_id.lower()
 
 
 def lees_opdracht(payload: bytes | str, nu: float | None = None) -> dict | None:
