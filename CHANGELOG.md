@@ -11,6 +11,8 @@
 - Kijkt Home Assistant mee, dan stuurt hij geen telemetrie voor de wijk, volgt hij geen energieplan en schakelt hij
   niets. Stond de batterij op het plan, dan gaat die terug naar zijn eigen stand.
 - Een Link-hub van je eigen huis geeft geen melding *Er stuurt nog een hub op dit adres* meer.
+- **Huisinstellingen één keer.** Locatie, zonnepanelen (vermogen, helling, richting), batterijgrootte en hoofdzekering
+  houdt Zonneburen gelijk op alle hubs van je huis. Wijzig je ze ergens, dan nemen de andere hubs het over.
 
 ## 0.13.0
 

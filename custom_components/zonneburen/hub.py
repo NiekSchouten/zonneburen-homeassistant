@@ -102,6 +102,8 @@ NAAR_OPTIE = {
 # Welke soort waarde de webapp mag sturen. Bediening op afstand staat er bewust niet bij: die kan
 # alleen in Home Assistant zelf aan, anders zet wie het account heeft zichzelf de deur open.
 JA_NEE = ("invertGrid", "invertBattery", "emsEnabled", "emsNetdoel", "haBatSetInvert", "ruleWijkAuto")
+# Instellingen die bij het huis horen, niet bij één hub (zelfde namen als op de Link-hub).
+HUIS_SLEUTELS = ("lat", "lon", "pvPeakW", "pvTilt", "pvAzimuth", "batteryKWh", "mainFuseA")
 GETALLEN = {"emsMaxLaadW": (0, 50000), "emsMaxOntlaadW": (0, 50000), "mainFuseA": (0, 80)}
 ENTITEIT_DOMEINEN = {
     "haEntGrid": ("sensor",), "haEntGridExport": ("sensor",), "haEntPv": ("sensor",), "haEntBat": ("sensor",), "haEntSoc": ("sensor",), "haEntLoad": ("sensor",),
@@ -821,6 +823,8 @@ class ZonneburenHub:
         return {
             "fw": FIRMWARE, "id": self.hub_id, "naam": self.opties.get(CONF_NAAM) or "Home Assistant", "soort": "homeassistant",
             "rol": "meekijker" if self.meekijker else "regelaar",
+            # Instellingen van het huis: de server houdt ze gelijk op alle hubs van het huis (één keer instellen).
+            "huis": self._huis(),
             "uptime": int(time.time() - self._gestart), "bron": "ha", "meter": "none", "batterijOm": False,
             "bronFout": "Net-sensor geeft geen waarde" if self._net_weg_gemeld else "",
             "bediening": self.opties.get(CONF_BEDIENING, True), "regels": True, "vraag": self.vraag, "noodstop": self.noodstop,
@@ -829,6 +833,14 @@ class ZonneburenHub:
             # Leeg = alles in orde. Met "actie" kan de webapp een knop tonen (opdracht "herstel").
             "gezondheid": [c.als_dict() for c in self.gezondheid],
         }
+
+    def _huis(self) -> dict:
+        """Locatie, panelen, batterij en zekering. Zonder eigen locatie die van Home Assistant zelf; 0 = niet ingesteld."""
+        instellingen = self._instellingen()
+        huis = {sleutel: instellingen.get(sleutel) or 0 for sleutel in HUIS_SLEUTELS}
+        if not huis["lat"] and not huis["lon"]:
+            huis["lat"], huis["lon"] = round(self.hass.config.latitude or 0, 4), round(self.hass.config.longitude or 0, 4)
+        return {k: v for k, v in huis.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
 
     def _ha_lijst(self) -> dict:
         entiteiten = []
