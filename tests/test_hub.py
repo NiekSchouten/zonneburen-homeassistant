@@ -69,7 +69,7 @@ async def test_webapp_schakelt_een_apparaat(hass, hub):
     hub._bij_bericht(protocol.huis_topic(ADRES, "hub/opdracht"), opdracht("modus", i=0, modus="on"))
     await hass.async_block_till_done()
     assert aan[0].data["entity_id"] == "switch.boiler"
-    assert hub.verstuurd("hub/antwoord")[-1] == {"id": "id-modus", "ok": True}
+    assert hub.verstuurd("hub/antwoord")[-1] == {"id": "id-modus", "van": hub.hub_id, "ok": True}
 
 
 async def test_wijkcommando_zet_de_boiler_aan_en_bevestigt(hass, hub):
@@ -225,7 +225,7 @@ async def test_webapp_zet_de_temperatuur_van_een_thermostaat(hass, hub):
     hub._bij_bericht(protocol.huis_topic(ADRES, "hub/opdracht"), opdracht("temperatuur", i=1, waarde=21.5))
     await hass.async_block_till_done()
     assert instellen[-1].data == {"entity_id": "climate.woonkamer", "temperature": 21.5}
-    assert hub.verstuurd("hub/antwoord")[-1] == {"id": "id-temperatuur", "ok": True}
+    assert hub.verstuurd("hub/antwoord")[-1] == {"id": "id-temperatuur", "van": hub.hub_id, "ok": True}
 
     hub._bij_bericht(protocol.huis_topic(ADRES, "hub/opdracht"), opdracht("temperatuur", i=1, waarde=45))
     await hass.async_block_till_done()
