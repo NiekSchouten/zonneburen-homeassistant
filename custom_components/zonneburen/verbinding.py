@@ -34,6 +34,8 @@ class Verbinding:
     def abonnementen(self) -> list[tuple[str, int]]:
         return [
             (protocol.huis_topic(self.adres, "hub/opdracht"), 1),
+            # Retained: welke hub van dit huis regelt (meerdere hubs, bijvoorbeeld ook een Link-hub met paneel).
+            (protocol.huis_topic(self.adres, "hub/rollen"), 1),
             # Het energieplan: retained, dus na elke (her)verbinding meteen het laatste plan.
             (protocol.huis_topic(self.adres, "hub/plan"), 1),
             # Het hele schema voor de kaarten, ook als het plan alleen advies is.

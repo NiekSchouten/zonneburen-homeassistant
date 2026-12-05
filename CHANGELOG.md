@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.0
+
+**Herstart nodig:** ja, er is Python-code gewijzigd.
+
+- **Meerdere hubs in één huis.** Heb je naast Home Assistant ook een Zonneburen Link-hub (bijvoorbeeld met een paneel),
+  dan koppel je die gewoon aan hetzelfde huis. Eén hub regelt: hij meet voor de wijk, voert het energieplan uit en
+  schakelt je apparaten. De andere kijkt mee. Welke regelt kies je in de webapp onder Mijn hub.
+- Home Assistant voert alleen opdrachten uit die voor hem bedoeld zijn, en zegt in zijn antwoord wie hij is.
+- Kijkt Home Assistant mee, dan stuurt hij geen telemetrie voor de wijk, volgt hij geen energieplan en schakelt hij
+  niets. Stond de batterij op het plan, dan gaat die terug naar zijn eigen stand.
+- Een Link-hub van je eigen huis geeft geen melding *Er stuurt nog een hub op dit adres* meer.
+- **Huisinstellingen één keer.** Locatie, zonnepanelen (vermogen, helling, richting), batterijgrootte en hoofdzekering
+  houdt Zonneburen gelijk op alle hubs van je huis. Wijzig je ze ergens, dan nemen de andere hubs het over.
+
 ## 0.13.0
 
 **Herstart nodig:** ja, er is Python-code gewijzigd en Home Assistant moet de nieuwe netwerkmelding leren kennen.

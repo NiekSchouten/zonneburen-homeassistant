@@ -102,6 +102,8 @@ NAAR_OPTIE = {
 # Welke soort waarde de webapp mag sturen. Bediening op afstand staat er bewust niet bij: die kan
 # alleen in Home Assistant zelf aan, anders zet wie het account heeft zichzelf de deur open.
 JA_NEE = ("invertGrid", "invertBattery", "emsEnabled", "emsNetdoel", "haBatSetInvert", "ruleWijkAuto")
+# Instellingen die bij het huis horen, niet bij één hub (zelfde namen als op de Link-hub).
+HUIS_SLEUTELS = ("lat", "lon", "pvPeakW", "pvTilt", "pvAzimuth", "batteryKWh", "mainFuseA")
 GETALLEN = {"emsMaxLaadW": (0, 50000), "emsMaxOntlaadW": (0, 50000), "mainFuseA": (0, 80)}
 ENTITEIT_DOMEINEN = {
     "haEntGrid": ("sensor",), "haEntGridExport": ("sensor",), "haEntPv": ("sensor",), "haEntBat": ("sensor",), "haEntSoc": ("sensor",), "haEntLoad": ("sensor",),
@@ -147,6 +149,11 @@ class ZonneburenHub:
         self._volgende_gezondheid = 0.0
         self.gezondheid: list[gezondheid.Controle] = []
         self.andere_hub: str | None = None
+        # Meerdere hubs in één huis: de server zegt wie regelt. Kijkt Home Assistant mee, dan regelt een ander (de
+        # Link-hub): geen wijktelemetrie, geen energieplan en geen sturing van apparaten.
+        self.regelaar: str = ""
+        self.huis_hubs: frozenset[str] = frozenset()
+        self.meekijker = False
         self._andere_hub_op = 0.0
         self.ems = EmsUitvoerder(self)
         # Wat het energieplan per apparaat vroeg bij de vorige tik: schakelen alleen bij een verandering.
@@ -298,7 +305,7 @@ class ZonneburenHub:
 
         vandaag = self.dagen.vandaag(dt_util.now().date())
         self.live = {k: v for k, v in {
-            "valid": net is not None, "src": "ha", "ts": int(nu), "age": 0, "meter": False,
+            "valid": net is not None, "src": "ha", "id": self.hub_id, "ts": int(nu), "age": 0, "meter": False,
             "netbron": self.net_bron if self.net_bron != "net" else None,
             "pv": _rond(zon), "grid": _rond(net), "bat": _rond(bat), "soc": _rond(soc), "load": _rond(verbruik),
             "wijk_net": _rond(self.wijk_overschot),
@@ -312,12 +319,13 @@ class ZonneburenHub:
             self.live["ap"] = [[i, round(w)] for i, apparaat in enumerate(self._apparaten())
                                if apparaat["enabled"] and apparaat["host"] and (w := self.vermogen_gemeten(apparaat)) is not None]
 
-        self.hass.async_create_task(self.ems.tik(net, bat, soc))
-        self._volg_plan()
+        if not self.meekijker:
+            self.hass.async_create_task(self.ems.tik(net, bat, soc))
+            self._volg_plan()
         if nu >= self._volgende_gezondheid:
             self._volgende_gezondheid = nu + GEZONDHEID_S
             self._controleer_gezondheid(nu, net, zon, bat, soc)
-        if nu >= self._volgende_slim:
+        if nu >= self._volgende_slim and not self.meekijker:
             self._volgende_slim = nu + SLIM_S
             self.hass.async_create_task(self._stuur_slim())
 
@@ -387,6 +395,9 @@ class ZonneburenHub:
     @callback
     def _stuur_telemetrie(self, _nu=None) -> None:
         nu = time.time()
+        if self.meekijker:
+            self.minuut.neem(nu)   # leegmaken: de regelaar telt voor de wijk
+            return
         if not (meting := self.minuut.neem(nu)):
             return
         soc, _ = self._getal(self.opties.get(CONF_SOC))
@@ -444,10 +455,14 @@ class ZonneburenHub:
                 self.ems.schema = schema or None
                 self._bijgewerkt()
         elif topic == protocol.huis_topic(self.adres, "hub/opdracht"):
-            if opdracht := protocol.lees_opdracht(payload):
+            if (opdracht := protocol.lees_opdracht(payload)) and protocol.voor_mij(opdracht, self.hub_id):
                 self.hass.async_create_task(self._opdracht(opdracht))
+        elif topic == protocol.huis_topic(self.adres, "hub/rollen"):
+            if (rollen := protocol.lees_rollen(payload)) is not None:
+                self._zet_rollen(*rollen)
         elif topic == protocol.huis_topic(self.adres, "telemetrie"):
-            if andere := protocol.andere_hub(payload, self.adres, self.hub_id):
+            # Een hub die bij dit huis hoort (regelaar of meekijker) is geen vreemde zender.
+            if (andere := protocol.andere_hub(payload, self.adres, self.hub_id)) and andere not in self.huis_hubs:
                 self._zag_andere_hub(andere)
         elif topic == protocol.TOPIC_SCHAKELEN:
             if commando := protocol.lees_commando(payload, self.adres):
@@ -472,6 +487,25 @@ class ZonneburenHub:
         elif topic == protocol.TOPIC_PRIJZEN:
             self.prijzen = protocol.lees_json(payload)
             self._bijgewerkt()
+
+    def _zet_rollen(self, regelaar: str, hubs: frozenset[str]) -> None:
+        was = self.meekijker
+        self.regelaar, self.huis_hubs = regelaar, hubs
+        self.meekijker = protocol.is_meekijker(regelaar, self.hub_id)
+        if self.meekijker:
+            self.andere_hub = None
+        if was == self.meekijker:
+            return
+        self._volgende_info = 0
+        if self.meekijker:
+            self.wijk_actief = self.vraag = False
+            self._log(INFO, "Een andere hub regelt dit huis; Home Assistant kijkt mee")
+            if self.ems.gestart:
+                self.hass.async_create_task(self.ems._stop("een andere hub regelt dit huis"))
+        else:
+            self._log(GOED, "Home Assistant regelt dit huis weer")
+            self._plan_apparaten = None
+        self._bijgewerkt()
 
     def _zag_andere_hub(self, hub_id: str) -> None:
         nu = time.time()
@@ -502,6 +536,8 @@ class ZonneburenHub:
                    for a in self._apparaten())
 
     async def _wijk_commando(self, commando: str, vraag: bool) -> None:
+        if self.meekijker:
+            return   # de regelaar van dit huis schakelt voor de wijk
         start = commando in ("surplus_start", "stroom_overschot")
         stop = commando in ("surplus_stop", "normaal_bedrijf", "noodstop")
         if not start and not stop:
@@ -786,6 +822,9 @@ class ZonneburenHub:
     def _info(self) -> dict:
         return {
             "fw": FIRMWARE, "id": self.hub_id, "naam": self.opties.get(CONF_NAAM) or "Home Assistant", "soort": "homeassistant",
+            "rol": "meekijker" if self.meekijker else "regelaar",
+            # Instellingen van het huis: de server houdt ze gelijk op alle hubs van het huis (één keer instellen).
+            "huis": self._huis(),
             "uptime": int(time.time() - self._gestart), "bron": "ha", "meter": "none", "batterijOm": False,
             "bronFout": "Net-sensor geeft geen waarde" if self._net_weg_gemeld else "",
             "bediening": self.opties.get(CONF_BEDIENING, True), "regels": True, "vraag": self.vraag, "noodstop": self.noodstop,
@@ -794,6 +833,14 @@ class ZonneburenHub:
             # Leeg = alles in orde. Met "actie" kan de webapp een knop tonen (opdracht "herstel").
             "gezondheid": [c.als_dict() for c in self.gezondheid],
         }
+
+    def _huis(self) -> dict:
+        """Locatie, panelen, batterij en zekering. Zonder eigen locatie die van Home Assistant zelf; 0 = niet ingesteld."""
+        instellingen = self._instellingen()
+        huis = {sleutel: instellingen.get(sleutel) or 0 for sleutel in HUIS_SLEUTELS}
+        if not huis["lat"] and not huis["lon"]:
+            huis["lat"], huis["lon"] = round(self.hass.config.latitude or 0, 4), round(self.hass.config.longitude or 0, 4)
+        return {k: v for k, v in huis.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
 
     def _ha_lijst(self) -> dict:
         entiteiten = []
@@ -841,7 +888,7 @@ class ZonneburenHub:
         else:
             fout = "onbekende opdracht"
 
-        self._publiceer_huis("hub/antwoord", protocol.bouw_antwoord(opdracht["id"], fout, data))
+        self._publiceer_huis("hub/antwoord", protocol.bouw_antwoord(opdracht["id"], fout, data, self.hub_id))
         if actie not in ("kijk", "gegevens", "zoek"):
             self._volgende_info = 0
             self._bijgewerkt()

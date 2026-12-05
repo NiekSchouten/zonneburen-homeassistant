@@ -201,3 +201,29 @@ def test_wijk_neemt_alleen_bekende_velden_over():
     wijk = p.lees_wijk(json.dumps({"online": 3, "huizen": [{"adres": "A", "status": "deelt"}, "rommel"], "buurtbatterij": {"procent": 50},
                                    "geheim": "nee"}).encode())
     assert wijk == {"online": 3, "huizen": [{"adres": "A", "status": "deelt"}], "buurtbatterij": {"procent": 50}}
+
+
+# ---------------------------------------------------------------- meerdere hubs per huis
+
+def test_opdracht_met_aan_is_alleen_voor_die_hub():
+    assert p.voor_mij({"id": "a", "actie": "modus"}, "ha-0123456789abcdef")
+    assert p.voor_mij({"id": "a", "actie": "modus", "aan": "HA-0123456789ABCDEF"}, "ha-0123456789abcdef")
+    assert not p.voor_mij({"id": "a", "actie": "modus", "aan": "zb-1020ba4df458"}, "ha-0123456789abcdef")
+    assert p.voor_mij({"id": "a", "actie": "modus", "aan": ""}, "ha-0123456789abcdef")
+
+
+def test_rollen_lezen():
+    regelaar, hubs = p.lees_rollen(b'{"regelaar":"zb-1020ba4df458","meekijkers":["ha-0123456789abcdef"],"ts":1}')
+    assert regelaar == "zb-1020ba4df458"
+    assert hubs == {"zb-1020ba4df458", "ha-0123456789abcdef"}
+    assert p.is_meekijker(regelaar, "ha-0123456789abcdef")
+    assert not p.is_meekijker(regelaar, "zb-1020ba4df458")
+    assert p.lees_rollen(b"") == ("", frozenset())
+    assert not p.is_meekijker("", "ha-0123456789abcdef")
+    assert p.lees_rollen(b"{kapot") is None
+    assert p.lees_rollen(b'{"meekijkers":[]}') is None
+
+
+def test_antwoord_zegt_van_welke_hub():
+    assert json.loads(p.bouw_antwoord("x", None, None, "ha-0123456789abcdef"))["van"] == "ha-0123456789abcdef"
+    assert "van" not in json.loads(p.bouw_antwoord("x", None, None))

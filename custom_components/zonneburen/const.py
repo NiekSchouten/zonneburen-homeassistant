@@ -1,7 +1,7 @@
 """Vaste waarden van de Zonneburen-integratie."""
 
 DOMAIN = "zonneburen"
-VERSIE = "0.13.0"
+VERSIE = "0.14.0"
 
 # De webapp herkent hieraan een software-hub: geen firmware, bijwerken gaat via de Marketplace.
 FIRMWARE = f"ha-{VERSIE}"
