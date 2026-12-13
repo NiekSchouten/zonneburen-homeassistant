@@ -104,8 +104,13 @@ Energie-dashboard:
 
 - het netvermogen;
 - vermogen, spanning en stroom per fase;
-- afname en teruglevering totaal;
-- gas.
+- afname en teruglevering totaal, en per tarief (dal en normaal);
+- het tarief van nu;
+- gas en water;
+- in België het kwartiervermogen en de maandpiek (capaciteitstarief);
+- stroomonderbrekingen, spanningsdips en spanningspieken (onder Diagnose).
+
+Je krijgt alleen sensoren voor wat je meter meldt.
 
 Home Assistant leest alleen; de Link blijft zelf meten, sturen en plannen.
 

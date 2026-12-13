@@ -426,6 +426,46 @@
       },
       "link_gas_total": {
         "name": "Gas totaal"
+      },
+      "link_tariff": {
+        "name": "Tarief nu",
+        "state": {
+          "dal": "Dal (T1)",
+          "normaal": "Normaal (T2)"
+        }
+      },
+      "link_t1_imp": {
+        "name": "Afname dal (T1)"
+      },
+      "link_t2_imp": {
+        "name": "Afname normaal (T2)"
+      },
+      "link_t1_exp": {
+        "name": "Teruglevering dal (T1)"
+      },
+      "link_t2_exp": {
+        "name": "Teruglevering normaal (T2)"
+      },
+      "link_water": {
+        "name": "Water totaal"
+      },
+      "link_kwartier": {
+        "name": "Kwartiervermogen"
+      },
+      "link_maandpiek": {
+        "name": "Maandpiek"
+      },
+      "link_failures": {
+        "name": "Stroomonderbrekingen"
+      },
+      "link_longfailures": {
+        "name": "Lange stroomonderbrekingen"
+      },
+      "link_sags": {
+        "name": "Spanningsdips"
+      },
+      "link_swells": {
+        "name": "Spanningspieken"
       }
     },
     "switch": {

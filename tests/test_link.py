@@ -4,7 +4,9 @@ from ipaddress import ip_address
 from unittest.mock import patch
 
 from homeassistant import config_entries
+from homeassistant.const import EntityCategory
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -126,3 +128,47 @@ async def test_later_gemeten_waarden_komen_erbij(hass):
         await entry.runtime_data.async_refresh()
         await hass.async_block_till_done()
     assert len(hass.states.async_all("sensor")) == 2
+
+
+async def test_de_rest_van_de_slimme_meter_uit_de_status(hass):
+    """Tarief, standen per tarief, water, capaciteitstarief en storingen: alleen wat de meter meldt, zonder serienummer."""
+    p1 = {"type": "dsmr", "ok": True, "age": 1, "meter": "E0000000000000000", "tariff": 2,
+          "t1_imp": 6000.123, "t2_imp": 6345.477, "t1_exp": 1000.5, "t2_exp": 1345.1,
+          "failures": 4, "longFailures": 1, "sags": 2, "swells": 0}
+
+    async def lees(hass, adres, wachtwoord, pad="/api/data"):
+        return {"fw": "2.26.1", "p1": dict(p1)} if pad == "/api/status" else DATA
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="link_a1b2c3d4e5f6", version=1, minor_version=3,
+                            data={"soort": "link", "link_adres": "192.168.1.50", "link_id": "a1b2c3d4e5f6", "link_naam": "Meterkast"})
+    entry.add_to_hass(hass)
+    with patch(LEES, side_effect=lees):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    register = er.async_get(hass)
+
+    def sensor(sleutel):
+        entity_id = register.async_get_entity_id("sensor", DOMAIN, f"link_a1b2c3d4e5f6_{sleutel}")
+        return entity_id and hass.states.get(entity_id)
+
+    toestanden = {s.entity_id: s for s in hass.states.async_all("sensor")}
+    assert sensor("tariff").state == "normaal"
+    assert sensor("t1_imp").state == "6000.123"
+    assert sensor("t2_exp").attributes["device_class"] == "energy"
+    assert sensor("longFailures").state == "1"
+    assert register.async_get(sensor("sags").entity_id).entity_category is EntityCategory.DIAGNOSTIC
+    assert not sensor("water")          # geen watermeter
+    assert not sensor("maandpiek")      # geen capaciteitstarief
+    assert len(toestanden) == len([k for k in DATA if k not in ("valid", "meter", "pv")]) + 9
+    assert "E0000000000000000" not in str([s.as_dict() for s in toestanden.values()])
+
+    # Stuurt de meter geen verse telegrammen meer, dan zijn de meterwaarden niet beschikbaar
+    p1["ok"] = False
+    coordinator = entry.runtime_data
+    coordinator._meter_tijd = 0
+    with patch(LEES, side_effect=lees):
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+    assert sensor("tariff").state == "unavailable"
+    assert sensor("grid").state == "450"

@@ -426,6 +426,46 @@
       },
       "link_gas_total": {
         "name": "Gas total"
+      },
+      "link_tariff": {
+        "name": "Current tariff",
+        "state": {
+          "dal": "Off-peak (T1)",
+          "normaal": "Normal (T2)"
+        }
+      },
+      "link_t1_imp": {
+        "name": "Import off-peak (T1)"
+      },
+      "link_t2_imp": {
+        "name": "Import normal (T2)"
+      },
+      "link_t1_exp": {
+        "name": "Export off-peak (T1)"
+      },
+      "link_t2_exp": {
+        "name": "Export normal (T2)"
+      },
+      "link_water": {
+        "name": "Water total"
+      },
+      "link_kwartier": {
+        "name": "Quarter-hour demand"
+      },
+      "link_maandpiek": {
+        "name": "Monthly peak"
+      },
+      "link_failures": {
+        "name": "Power failures"
+      },
+      "link_longfailures": {
+        "name": "Long power failures"
+      },
+      "link_sags": {
+        "name": "Voltage sags"
+      },
+      "link_swells": {
+        "name": "Voltage swells"
       }
     },
     "switch": {
