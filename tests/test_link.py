@@ -4,7 +4,9 @@ from ipaddress import ip_address
 from unittest.mock import patch
 
 from homeassistant import config_entries
+from homeassistant.const import EntityCategory
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -144,13 +146,20 @@ async def test_de_rest_van_de_slimme_meter_uit_de_status(hass):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
 
+    register = er.async_get(hass)
+
+    def sensor(sleutel):
+        entity_id = register.async_get_entity_id("sensor", DOMAIN, f"link_a1b2c3d4e5f6_{sleutel}")
+        return entity_id and hass.states.get(entity_id)
+
     toestanden = {s.entity_id: s for s in hass.states.async_all("sensor")}
-    assert toestanden["sensor.meterkast_tarief_nu"].state == "normaal"
-    assert toestanden["sensor.meterkast_afname_dal_t1"].state == "6000.123"
-    assert toestanden["sensor.meterkast_teruglevering_normaal_t2"].attributes["device_class"] == "energy"
-    assert toestanden["sensor.meterkast_lange_stroomonderbrekingen"].state == "1"
-    assert "sensor.meterkast_water_totaal" not in toestanden          # geen watermeter
-    assert "sensor.meterkast_maandpiek" not in toestanden             # geen capaciteitstarief
+    assert sensor("tariff").state == "normaal"
+    assert sensor("t1_imp").state == "6000.123"
+    assert sensor("t2_exp").attributes["device_class"] == "energy"
+    assert sensor("longFailures").state == "1"
+    assert register.async_get(sensor("sags").entity_id).entity_category is EntityCategory.DIAGNOSTIC
+    assert not sensor("water")          # geen watermeter
+    assert not sensor("maandpiek")      # geen capaciteitstarief
     assert len(toestanden) == len([k for k in DATA if k not in ("valid", "meter", "pv")]) + 9
     assert "E0000000000000000" not in str([s.as_dict() for s in toestanden.values()])
 
@@ -161,5 +170,5 @@ async def test_de_rest_van_de_slimme_meter_uit_de_status(hass):
     with patch(LEES, side_effect=lees):
         await coordinator.async_refresh()
         await hass.async_block_till_done()
-    assert hass.states.get("sensor.meterkast_tarief_nu").state == "unavailable"
-    assert hass.states.get("sensor.meterkast_net_vermogen").state == "450"
+    assert sensor("tariff").state == "unavailable"
+    assert sensor("grid").state == "450"
