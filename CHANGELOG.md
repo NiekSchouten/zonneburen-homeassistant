@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.15.0
+
+**Herstart nodig:** ja, er is Python-code gewijzigd.
+
+- **Meer van de slimme meter via de Zonneburen Link.** Naast netvermogen, fasen, totalen en gas krijgt het apparaat van
+  de Link nu ook:
+  - het tarief van nu (dal of normaal);
+  - afname en teruglevering per tarief (dal T1, normaal T2), los te gebruiken in het Energie-dashboard;
+  - water, als er een watermeter aan de slimme meter hangt;
+  - in België het kwartiervermogen en de maandpiek van het capaciteitstarief;
+  - onder Diagnose: stroomonderbrekingen (kort en lang), spanningsdips en spanningspieken.
+- Er komen alleen sensoren voor wat je meter meldt. Deze waarden ververst Home Assistant elke 30 seconden. Het
+  serienummer van je meter komt niet in Home Assistant.
+- Stuurt de meter even geen telegrammen, dan zijn deze sensoren *niet beschikbaar* in plaats van dat ze een oude waarde
+  tonen.
+
 ## 0.14.0
 
 **Herstart nodig:** ja, er is Python-code gewijzigd.
