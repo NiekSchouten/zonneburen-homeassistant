@@ -141,3 +141,43 @@ async def test_laden_en_ontladen_apart_met_richting_en_schakelaar(hass, hub):
     geschreven = [c.data for c in getallen]
     # Eerst het ontladen op 0, dan laden; het plan vraagt 3000 W maar deze batterij kan 2500 W.
     assert geschreven.index({"entity_id": "number.ontladen", "value": 0}) < geschreven.index({"entity_id": "number.laden", "value": 2500})
+
+
+async def test_bij_afsluiten_gaat_een_setpunt_terug_naar_nul(hass, hub):
+    """Een batterij met een setpunt houdt dat vast: bij het afsluiten van Home Assistant eerst terug naar 0."""
+    aanroepen = async_mock_service(hass, "number", "set_value")
+    hub._verwerk(protocol.huis_topic(ADRES, "hub/plan"), plan_vanaf_nu())
+    await hub.ems.tik(300, 0, 40)
+    assert hub.ems.gestart and hub.ems.stuurde and aanroepen[-1].data["value"] == -3000
+
+    await hub.ems.async_stop(afsluiten=True)
+    assert aanroepen[-1].data == {"entity_id": "number.batterij", "value": 0}
+    assert not hub.ems.gestart and not hub.ems.stuurde
+
+
+async def test_na_een_herstart_midden_in_het_sturen_terug_naar_eigen_stand(hass, hub):
+    """Home Assistant viel weg terwijl het plan laadde; na de herstart is er geen geldig plan meer."""
+    aanroepen = async_mock_service(hass, "number", "set_value")
+    hub.ems.stuurde = True          # zoals uit de store na een vastloper
+    hub.ems.gestart = False
+    await hub.ems.tik(300, 0, 40)   # geen plan: niet sturen, wel opruimen
+    assert aanroepen and aanroepen[-1].data == {"entity_id": "number.batterij", "value": 0}
+    assert not hub.ems.stuurde
+
+    aantal = len(aanroepen)
+    await hub.ems.tik(300, 0, 40)   # daarna niets meer
+    assert len(aanroepen) == aantal
+
+
+async def test_sturen_dat_tien_minuten_mislukt_geeft_een_melding(hass, hub):
+    # Geen dienst number.set_value: elke schrijfactie mislukt.
+    hub._verwerk(protocol.huis_topic(ADRES, "hub/plan"), plan_vanaf_nu())
+    with patch("custom_components.zonneburen.ems.time.time", return_value=time.time()) as klok:
+        await hub.ems.tik(300, 0, 40)
+        assert hub.ems.fout
+        assert not [m for m in hub.verstuurd("hub/melding") if "lukt al 10 minuten" in m["tekst"]]
+        klok.return_value += 11 * 60
+        hub.ems._geschreven = {}
+        await hub.ems.tik(300, 0, 40)
+    meldingen = [m for m in hub.verstuurd("hub/melding") if "lukt al 10 minuten" in m["tekst"]]
+    assert len(meldingen) == 1 and meldingen[0]["niveau"] == 3

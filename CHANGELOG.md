@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.16.0
+
+**Herstart nodig:** ja, er is Python-code gewijzigd.
+
+- **Veilig als Home Assistant wegvalt.**
+  - Deye/Sunsynk: laden van het net, vasthouden, rust en terugleveren staan alleen nog in een venster rond nu (een half
+    uur terug tot anderhalf uur vooruit); de rest van de dag zelfverbruik. Valt Home Assistant weg, dan stopt de omvormer
+    er binnen twee uur zelf mee. Zonder tijd-entiteiten blijven de vaste tijden staan en krijgt alleen het programma van
+    nu de opdracht. Bij Export First houdt de batterij buiten het venster zijn lading vast in plaats van naar het net
+    leeg te lopen.
+  - Batterij met een setpunt (number-entiteit, zoals Victron, Marstek of SolarEdge): bij het afsluiten van Home Assistant
+    eerst terug naar 0 en de eigen stand. Liep Home Assistant vast terwijl de integratie stuurde, dan zet ze de batterij
+    na de herstart terug als er niet meteen weer gestuurd wordt.
+  - Lukt sturen 10 minuten niet, dan krijg je een melding, en weer een als het werkt.
+- **Het plan in gewone taal, en vragen stellen.** Het taalmodel draait op de server van de wijk; Home Assistant heeft
+  geen eigen sleutel nodig.
+  - Schakelaar *Uitleg in gewone taal*: dezelfde keuze als in de webapp.
+  - Sensor *Uitleg energieplan*: wat de batterij vandaag en vannacht doet en waarom, ververst bij een nieuw plan en
+    hooguit eens per uur. Staat het taalmodel uit, dan de vaste zin uit de cijfers.
+  - Tekstveld *Vraag aan je energieplan* met de sensor *Antwoord over je energieplan*, en de knoppen *Leg het plan
+    opnieuw uit* en *Nieuw gesprek over het plan*.
+  - Dienst `zonneburen.vraag_aan_plan` met het antwoord terug, voor scripts en automatiseringen.
+  - Hooguit 20 vragen per huis per dag. Het model krijgt alleen de cijfers van het plan, nooit je naam of adres.
+
 ## 0.15.0
 
 **Herstart nodig:** ja, er is Python-code gewijzigd.

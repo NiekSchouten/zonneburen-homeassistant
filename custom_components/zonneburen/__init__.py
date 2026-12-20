@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+import voluptuous as vol
 
 import logging
 
@@ -15,7 +18,7 @@ from . import herkennen
 from .const import CONF_EMS_PROFIEL, CONF_EMS_VERMOGEN, CONF_SOORT, DOMAIN, PROFIEL_DEYE, PROFIEL_VERMOGEN, SOORT_LINK
 from .hub import ZonneburenHub
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.DATETIME, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.DATETIME, Platform.SENSOR, Platform.SWITCH, Platform.TEXT]
 LINK_PLATFORMS = [Platform.SENSOR]
 
 type ZonneburenConfigEntry = ConfigEntry[ZonneburenHub]
@@ -56,6 +59,33 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 _LOGGER.warning("Zonneburen: de omvormer %s wordt voortaan gestuurd via zijn tijdprogramma's (profiel Deye/Sunsynk). "
                                 "Zet een eigen automatisering voor de tijdprogramma's uit.", deye.tou)
         hass.config_entries.async_update_entry(entry, options=opties, minor_version=3)
+    return True
+
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+DIENST_VRAAG = "vraag_aan_plan"
+
+
+async def async_setup(hass: HomeAssistant, _config: dict) -> bool:
+    """De dienst om het energieplan iets te vragen, met het antwoord terug (voor automatiseringen en scripts)."""
+
+    async def vraag(call: ServiceCall) -> ServiceResponse:
+        from .taal import TaalFout
+
+        hubs = [e for e in hass.config_entries.async_entries(DOMAIN) if e.state is ConfigEntryState.LOADED and not is_link(e)]
+        if gekozen := call.data.get("config_entry_id"):
+            hubs = [e for e in hubs if e.entry_id == gekozen]
+        if not hubs:
+            raise ServiceValidationError("Geen Zonneburen-hub gevonden in Home Assistant.")
+        try:
+            return await hubs[0].runtime_data.taal.stel(call.data["vraag"])
+        except TaalFout as fout:
+            raise ServiceValidationError(str(fout)) from fout
+
+    hass.services.async_register(DOMAIN, DIENST_VRAAG, vraag, schema=vol.Schema({
+        vol.Required("vraag"): vol.All(cv.string, vol.Length(min=1, max=500)),
+        vol.Optional("config_entry_id"): cv.string,
+    }), supports_response=SupportsResponse.ONLY)
     return True
 
 

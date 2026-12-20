@@ -60,6 +60,7 @@ from .const import (
     SIGNAAL_BIJGEWERKT,
 )
 from .ems import EmsUitvoerder
+from .taal import Taalmodel
 from .verbinding import Verbinding
 
 _LOGGER = logging.getLogger(__name__)
@@ -156,6 +157,8 @@ class ZonneburenHub:
         self.meekijker = False
         self._andere_hub_op = 0.0
         self.ems = EmsUitvoerder(self)
+        # Het plan in gewone taal en vragen erover (taalmodel op de server).
+        self.taal = Taalmodel(self)
         # Wat het energieplan per apparaat vroeg bij de vorige tik: schakelen alleen bij een verandering.
         self._plan_apparaten: tuple | None = None
         # Per plek wat Zonneburen het laatst van het apparaat wilde (entiteit, aan, temperatuur). Alleen als dat
@@ -179,6 +182,7 @@ class ZonneburenHub:
             self.standen = [int(s) if s in (-1, 0, 1) else 0 for s in standen][: protocol.MAX_APPARATEN]
             self.standen += [0] * (protocol.MAX_APPARATEN - len(self.standen))
             self.ems.herstel(opgeslagen.get("emsplan"))
+            self.ems.stuurde = bool(opgeslagen.get("ems_stuurt"))
         await self.sturing.laad()
         # Vanaf hier telt alleen nog een verandering: opstarten zet niets om.
         self._onthoud_gewenst()
@@ -234,7 +238,7 @@ class ZonneburenHub:
     async def _async_bewaar(self) -> None:
         await self._store.async_save({
             "dagen": self.dagen.dagen, "vakken": list(self.vakken), "logboek": list(self.logboek),
-            "week": self.week, "standen": self.standen, "emsplan": self.ems.ruw,
+            "week": self.week, "standen": self.standen, "emsplan": self.ems.ruw, "ems_stuurt": self.ems.stuurde,
         })
 
     @property
@@ -438,6 +442,7 @@ class ZonneburenHub:
         if verbonden:
             self._volgende_info = self._volgende_live = 0
             self._stuur_vermogens()
+            self.hass.async_create_task(self.taal.bij_verbinding())
         self._bijgewerkt()
 
     @callback
@@ -450,6 +455,10 @@ class ZonneburenHub:
     def _verwerk(self, topic: str, payload: bytes) -> None:
         if topic == protocol.huis_topic(self.adres, "hub/plan"):
             self.ems.ontvang(payload)
+            if payload:
+                self.hass.async_create_task(self.taal.vanzelf())
+        elif topic == protocol.huis_topic(self.adres, "hub/taalantwoord"):
+            self.taal.ontvang(payload)
         elif topic == protocol.huis_topic(self.adres, "hub/planweergave"):
             if (schema := protocol.lees_schema(payload)) is not None:
                 self.ems.schema = schema or None

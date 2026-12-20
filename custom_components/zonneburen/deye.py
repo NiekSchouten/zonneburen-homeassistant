@@ -3,8 +3,11 @@
 Zo'n omvormer kent geen vermogens-setpoint in W. Wel, via bijvoorbeeld de Solarman-integratie: een werkmodus
 (Zero Export To CT voor zelfverbruik op de meter, Export First om naar het net te leveren), zes tijdprogramma's
 met elk een keuze om van het net te laden (Grid of Disabled), een lading (SOC) en een vermogen, plus stromen
-voor laden en ontladen. Zonneburen zet de zes programma's op vaste tijden (00:00, 04:00 ... 20:00) en geeft ze
-allemaal dezelfde opdracht: zo doet de omvormer de hele dag wat het kwartier van nu vraagt.
+voor laden en ontladen. Bij zelfverbruik zet Zonneburen de zes programma's op vaste tijden (00:00, 04:00 ... 20:00)
+met allemaal dezelfde opdracht. Een bijzondere opdracht (laden van het net, vasthouden, rust, terugleveren) komt alleen
+in een venster rond nu (ems_core.deye_indeling); de rest van de dag staat zelfverbruik. Valt Home Assistant weg, dan
+stopt de omvormer er na het venster zelf mee. Zonder tijd-entiteiten blijven de vaste tijden staan en krijgen de
+programma's die het venster raken de opdracht.
 
 Bij het starten bewaren we de instellingen van de bewoner; bij uitzetten, herladen of verwijderen gaan die
 terug, net als bij een pauze, een noodstop of zonder geldig plan.
@@ -65,6 +68,12 @@ TIJDEN = ("00:00:00", "04:00:00", "08:00:00", "12:00:00", "16:00:00", "20:00:00"
 ISSUE = "deye_schrijven"
 
 
+def minuut_nu() -> int:
+    """Minuut van de dag in de tijdzone van Home Assistant (de omvormer rekent ook in lokale tijd)."""
+    nu = dt_util.now()
+    return nu.hour * 60 + nu.minute
+
+
 def _getal(waarde) -> float | None:
     try:
         return float(waarde)
@@ -105,6 +114,8 @@ class DeyeSturing:
         self._toegepast: str | None = None
         self.zekering_rem_a = 0.0
         self._nul_gemeld: set[str] = set()
+        # De tijden die Zonneburen nu wil (voor de gezondheidscheck): de vaste, of die van het venster.
+        self._tijden_gewenst: list[str] = list(TIJDEN)
 
     @property
     def hass(self):
@@ -237,7 +248,7 @@ class DeyeSturing:
             uit["tou_aan"] = s.state == optie([str(o) for o in s.attributes.get("options") or []], "aan")
         tijden = [s.state[:5] for i in self._lijst(CONF_TOU_TIJD) if (s := self._staat(i))]
         if tijden:
-            uit["tijden_ok"] = tijden == [t[:5] for t in TIJDEN[:len(tijden)]]
+            uit["tijden_ok"] = tijden == [t[:5] for t in self._tijden_gewenst[:len(tijden)]]
         return uit
 
     async def herstel_stromen(self) -> str | None:
@@ -288,10 +299,31 @@ class DeyeSturing:
 
     # ------------------------------------------------------------------ Wat we willen
 
+    def _tijden_instelbaar(self) -> bool:
+        tijden = self._lijst(CONF_TOU_TIJD)
+        return len(tijden) == 6 and all(self._staat(i) for i in tijden)
+
+    def indeling(self, wens: ems_core.DeyeWens) -> tuple[list[str], list[bool]]:
+        """De tijden van de zes programma's en welke de opdracht krijgen (de rest: rust)."""
+        vast = list(TIJDEN)
+        if ems_core.deye_is_rust(wens):
+            return vast, [True] * 6
+        minuut = minuut_nu()
+        if self._tijden_instelbaar():
+            indeling = ems_core.deye_indeling(minuut)
+            return [ems_core.deye_tijd(m) for m, _ in indeling], [w for _, w in indeling]
+        return vast, ems_core.deye_vast_venster(minuut)
+
     def _gewenst(self, wens: ems_core.DeyeWens) -> list[tuple[str, object]]:
         """Per entiteit de gewenste waarde, in de volgorde van schrijven: werkmodus, stromen, programma's."""
         eigen = self.opgeslagen
         uit: list[tuple[str, object]] = []
+        tijden, venster = self.indeling(wens)
+        soc_nu = self.ems.meting.soc if self.ems.meting is not None else None
+        rust = ems_core.deye_rust(wens, soc_nu, self.min_pct(), self.max_ontlaad_w())
+        per = lambda i: wens if i >= len(venster) or venster[i] else rust
+        if not wens.herstel:
+            self._tijden_gewenst = tijden
 
         def keuze(entity_id: str | None, soort: str) -> None:
             if not entity_id or not (s := self._staat(entity_id)):
@@ -322,14 +354,14 @@ class DeyeSturing:
         getal(self.opties.get(CONF_TOU_MAX_LAAD_A), wens.max_laad_a)
         getal(self.opties.get(CONF_TOU_MAX_ONTLAAD_A), wens.max_ontlaad_a)
         getal(self.opties.get(CONF_TOU_MAX_EXPORT), wens.export_w)
-        for entity_id in self._lijst(CONF_TOU_LADEN):
-            keuze(entity_id, "grid" if wens.laden else "uit")
-        for entity_id in self._lijst(CONF_TOU_SOC):
-            getal(entity_id, wens.soc)
-        for entity_id in self._lijst(CONF_TOU_VERMOGEN):
-            getal(entity_id, wens.vermogen_w)
+        for i, entity_id in enumerate(self._lijst(CONF_TOU_LADEN)):
+            keuze(entity_id, "grid" if per(i).laden else "uit")
+        for i, entity_id in enumerate(self._lijst(CONF_TOU_SOC)):
+            getal(entity_id, per(i).soc)
+        for i, entity_id in enumerate(self._lijst(CONF_TOU_VERMOGEN)):
+            getal(entity_id, per(i).vermogen_w)
         keuze(self.opties.get(CONF_TOU), "aan")
-        for entity_id, tijd in zip(self._lijst(CONF_TOU_TIJD), TIJDEN):
+        for entity_id, tijd in zip(self._lijst(CONF_TOU_TIJD), tijden):
             if self._staat(entity_id):
                 waarde = eigen.get(entity_id) if wens.herstel else tijd
                 if waarde:

@@ -466,11 +466,20 @@
       },
       "link_swells": {
         "name": "Spanningspieken"
+      },
+      "plan_uitleg": {
+        "name": "Uitleg energieplan"
+      },
+      "plan_antwoord": {
+        "name": "Antwoord over je energieplan"
       }
     },
     "switch": {
       "energieplan_uitvoeren": {
         "name": "Energieplan uitvoeren"
+      },
+      "uitleg_gewone_taal": {
+        "name": "Uitleg in gewone taal"
       }
     },
     "button": {
@@ -479,6 +488,17 @@
       },
       "energieplan_hervat": {
         "name": "Energieplan hervatten"
+      },
+      "plan_uitleggen": {
+        "name": "Leg het plan opnieuw uit"
+      },
+      "plan_nieuw_gesprek": {
+        "name": "Nieuw gesprek over het plan"
+      }
+    },
+    "text": {
+      "plan_vraag": {
+        "name": "Vraag aan je energieplan"
       }
     }
   },
@@ -494,6 +514,22 @@
     "deye_schrijven": {
       "title": "Zonneburen kan de tijdprogramma's van je omvormer niet zetten",
       "description": "Drie keer op rij lukte het niet om de tijdprogramma's van je Deye of Sunsynk te zetten. De laatste fout: {fout}\n\nControleer of de omvormer bereikbaar is (de Solarman-integratie) en of de gekozen entiteiten nog bestaan, bij Zonneburen → Configureren → Thuisbatterij. Deze melding verdwijnt vanzelf zodra het weer lukt."
+    }
+  },
+  "services": {
+    "vraag_aan_plan": {
+      "name": "Vraag het je energieplan",
+      "description": "Stel een vraag over het energieplan van je huis. Het taalmodel op de server van Zonneburen antwoordt in gewone taal (hooguit 20 vragen per dag).",
+      "fields": {
+        "vraag": {
+          "name": "Vraag",
+          "description": "Je vraag, bijvoorbeeld: waarom laadt mijn batterij vannacht?"
+        },
+        "config_entry_id": {
+          "name": "Hub",
+          "description": "Alleen nodig als je meer dan één Zonneburen-hub hebt."
+        }
+      }
     }
   }
 }

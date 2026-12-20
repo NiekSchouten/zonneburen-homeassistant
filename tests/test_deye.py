@@ -25,6 +25,9 @@ STROOM, MAX_LAAD, MAX_ONTLAAD = f"number.{P}_battery_grid_charging_current", f"n
 NETLADEN, EXPORT = f"switch.{P}_battery_grid_charging", f"number.{P}_grid_max_export_power"
 CT, EXPORT_FIRST = "Zero Export To CT", "Export First"
 ONZE_TIJDEN = ["00:00:00", "04:00:00", "08:00:00", "12:00:00", "16:00:00", "20:00:00"]
+# Om 14:10: het venster loopt van 13:30 tot 15:30. Dat is programma 4; de rest staat op zelfverbruik.
+VENSTER_TIJDEN = ["00:00:00", "06:30:00", "10:00:00", "13:30:00", "15:30:00", "19:30:00"]
+IN = 3
 OPTIES = {"net": "sensor.p1", "bediening": True, "ems_aan": True, "ems_profiel": "deye_tou",
           "ems_tou": TOU, "ems_tou_laden": LADEN, "ems_tou_soc": SOC, "ems_tou_tijd": TIJD, "ems_tou_vermogen": VERMOGEN,
           "ems_tou_stroom": STROOM, "ems_tou_spanning": f"sensor.{P}_battery_voltage", "ems_tou_werkmodus": WERK,
@@ -63,6 +66,16 @@ async def maak(hass, opties=OPTIES):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     return entry.runtime_data
+
+
+@pytest.fixture(autouse=True)
+def klok_om_tien_over_twee():
+    with patch("custom_components.zonneburen.deye.minuut_nu", return_value=14 * 60 + 10):
+        yield
+
+
+def buiten(lijst):
+    return [e for i, e in enumerate(lijst) if i != IN]
 
 
 @pytest.fixture
@@ -110,11 +123,13 @@ async def stuur(hass, hub, stand, bat_w, soc_eind, soc_nu=47):
 async def test_laden_5000_watt_tot_80_procent(hass, hub):
     d = Diensten(hass)
     await stuur(hass, hub, "netladen", -5000, 80)
-    assert all(d.waarde(i) == "Grid" for i in LADEN) and all(d.waarde(i) == 80 for i in SOC)
-    assert all(d.waarde(i) == 5000 for i in VERMOGEN)
+    # Alleen in het venster rond nu: valt Home Assistant weg, dan houdt de omvormer er na 15:30 zelf mee op.
+    assert d.waarde(LADEN[IN]) == "Grid" and d.waarde(SOC[IN]) == 80 and d.waarde(VERMOGEN[IN]) == 5000
+    assert {d.waarde(i) for i in buiten(LADEN)} == {None} and {d.waarde(i) for i in buiten(SOC)} == {None}   # stonden al op rust
+    assert {d.waarde(i) for i in buiten(VERMOGEN)} == {10000}
     assert d.waarde(STROOM) == 98                       # 5000 W / 51 V
     assert d.waarde(TOU) == "Enabled" and d.waarde(WERK) is None   # stond al op Zero Export To CT
-    assert [d.waarde(i) for i in TIJD] == ONZE_TIJDEN
+    assert [d.waarde(i) for i in TIJD] == VENSTER_TIJDEN
     assert d.waarde(MAX_LAAD) is None and d.waarde(MAX_ONTLAAD) is None   # eigen waarden blijven staan
     staat = next(s for s in hass.states.async_all("sensor") if s.attributes.get("zonneburen") == "energieplan")
     assert staat.attributes["toegepaste_stand"] == "netladen" and staat.attributes["gevraagd_vermogen_w"] == -5000
@@ -172,15 +187,16 @@ async def test_vasthouden_op_de_lading_van_nu(hass, hub):
     zet_deye(hass, laden="Grid", soc=80)
     d = Diensten(hass)
     await stuur(hass, hub, "vasthouden", 0, 47, soc_nu=47)
-    assert {d.waarde(i) for i in LADEN} == {"Disabled"} and {d.waarde(i) for i in SOC} == {47}
+    assert {d.waarde(i) for i in LADEN} == {"Disabled"} and d.waarde(SOC[IN]) == 47
+    assert {d.waarde(i) for i in buiten(SOC)} == {20}
 
 
 async def test_standby_via_de_programmas_en_nooit_stromen_op_nul(hass, hub):
     zet_deye(hass, laden="Grid", soc=80)
     d = Diensten(hass)
     await stuur(hass, hub, "standby", 0, 47)
-    assert {d.waarde(i) for i in LADEN} == {"Disabled"} and {d.waarde(i) for i in SOC} == {47}
-    assert {d.waarde(i) for i in VERMOGEN} == {0} and d.waarde(NETLADEN) == "off"
+    assert {d.waarde(i) for i in LADEN} == {"Disabled"} and d.waarde(SOC[IN]) == 47 and {d.waarde(i) for i in buiten(SOC)} == {20}
+    assert d.waarde(VERMOGEN[IN]) == 0 and {d.waarde(i) for i in buiten(VERMOGEN)} == {10000} and d.waarde(NETLADEN) == "off"
     assert d.waarde(MAX_LAAD) is None and d.waarde(MAX_ONTLAAD) is None
 
 
@@ -258,8 +274,9 @@ async def test_noodstop_zet_de_eigen_instellingen_terug(hass, hub):
 async def test_binnen_vijf_minuten_geen_tweede_schrijfactie_bij_dezelfde_stand(hass, hub):
     d = Diensten(hass)
     await stuur(hass, hub, "vasthouden", 0, 47, soc_nu=47)
-    assert {d.waarde(i) for i in SOC} == {47}
-    zet_deye(hass, soc=47, vermogen=10000, tou="Enabled", tijden=ONZE_TIJDEN)
+    assert d.waarde(SOC[IN]) == 47
+    zet_deye(hass, soc=20, vermogen=10000, tou="Enabled", tijden=VENSTER_TIJDEN)
+    hass.states.async_set(SOC[IN], "47", {"min": 0, "max": 100, "unit_of_measurement": "%"})
     voor = len([c for c in d.alle if c.data["entity_id"] in SOC])
     hub.ems.deye._volgende = 0
     await hub.ems.tik(500, 0, 55)          # 8 % voller, zelfde stand, binnen vijf minuten
@@ -356,3 +373,24 @@ async def test_gezondheid_ziet_laadstroom_nul_binnen_vijf_minuten_en_herstelt_me
     d = Diensten(hass)
     assert await hub._herstel("herstel_stroom") is None
     assert d.waarde(MAX_LAAD) == 200
+
+
+async def test_venster_schuift_mee_en_zonder_tijden_de_vaste_programmas(hass, hub):
+    """Het venster schuift elk half uur op. Zonder tijd-entiteiten blijven de vaste tijden staan en krijgen alleen de
+    programma's die het venster raken de opdracht."""
+    d = Diensten(hass)
+    with patch("custom_components.zonneburen.deye.minuut_nu", return_value=20):     # 00:20: venster 23:30-01:30
+        await stuur(hass, hub, "netladen", -5000, 80)
+    assert d.waarde(LADEN[0]) == "Grid" and d.waarde(LADEN[5]) == "Grid"
+    assert {d.waarde(i) for i in LADEN[1:5]} == {None}
+    assert d.waarde(TIJD[0]) == "00:00:00" and d.waarde(TIJD[5]) == "23:30:00"
+
+
+async def test_zonder_tijd_entiteiten_alleen_het_programma_van_nu(hass):
+    zet_deye(hass)
+    hub = await maak(hass, {**OPTIES, "ems_tou_tijd": []})
+    d = Diensten(hass)
+    await stuur(hass, hub, "netladen", -5000, 80)   # 14:10: programma 12:00-16:00
+    assert d.waarde(LADEN[3]) == "Grid" and {d.waarde(i) for i in buiten(LADEN)} == {None}
+    assert not [c for c in d.alle if c.domain == "time"]
+    await hass.config_entries.async_unload(hub.entry.entry_id)
