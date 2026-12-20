@@ -44,7 +44,9 @@ async def antwoord_van_server(hass, hub, **velden):
     verzoek = open_[0]
     beantwoord.add(verzoek["id"])
     hub._verwerk(protocol.huis_topic(ADRES, "hub/taalantwoord"), json.dumps({"id": verzoek["id"], **velden}).encode())
-    await hass.async_block_till_done()
+    # Niet op alle taken wachten: de schakelaar wacht daarna zelf nog op de uitleg.
+    for _ in range(20):
+        await asyncio.sleep(0)
     return verzoek
 
 
