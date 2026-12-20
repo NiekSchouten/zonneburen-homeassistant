@@ -20,7 +20,7 @@ PAUZE_S = 2 * 3600
 
 async def async_setup_entry(hass: HomeAssistant, entry: ZonneburenConfigEntry, voeg_toe: AddEntitiesCallback) -> None:
     hub = entry.runtime_data
-    voeg_toe([EnergieplanPauze(hub), EnergieplanHervat(hub)])
+    voeg_toe([EnergieplanPauze(hub), EnergieplanHervat(hub), PlanUitleggen(hub), NieuwGesprek(hub)])
 
     # Per wasmachine, vaatwasser of droger: slim starten en weer annuleren.
     bekend: set[int] = set()
@@ -86,3 +86,32 @@ class StopSlim(ZonneburenEntiteit, ButtonEntity):
     async def async_press(self) -> None:
         if fout := await self.hub.klaarzetten(self.index, None):
             raise HomeAssistantError(fout)
+
+
+class PlanUitleggen(ZonneburenEntiteit, ButtonEntity):
+    """Nu een nieuwe uitleg van het plan (de server doet het hooguit eens per vijf minuten)."""
+
+    _attr_icon = "mdi:comment-text-outline"
+
+    def __init__(self, hub) -> None:
+        super().__init__(hub, "plan_uitleggen")
+
+    async def async_press(self) -> None:
+        from .taal import TaalFout
+
+        try:
+            await self.hub.taal.leg_uit(opnieuw=True)
+        except TaalFout as fout:
+            raise HomeAssistantError(str(fout)) from fout
+
+
+class NieuwGesprek(ZonneburenEntiteit, ButtonEntity):
+    """De vorige vragen vergeten: de volgende vraag begint opnieuw."""
+
+    _attr_icon = "mdi:chat-plus-outline"
+
+    def __init__(self, hub) -> None:
+        super().__init__(hub, "plan_nieuw_gesprek")
+
+    async def async_press(self) -> None:
+        self.hub.taal.nieuw_gesprek()

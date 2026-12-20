@@ -40,6 +40,8 @@ class Verbinding:
             (protocol.huis_topic(self.adres, "hub/plan"), 1),
             # Het hele schema voor de kaarten, ook als het plan alleen advies is.
             (protocol.huis_topic(self.adres, "hub/planweergave"), 0),
+            # Antwoorden van het taalmodel (uitleg in gewone taal, vragen over het plan).
+            (protocol.huis_topic(self.adres, "hub/taalantwoord"), 1),
             # Om een tweede hub op dit adres te zien: de wijk telt er maar één.
             (protocol.huis_topic(self.adres, "telemetrie"), 0),
             (protocol.TOPIC_SCHAKELEN, 1),

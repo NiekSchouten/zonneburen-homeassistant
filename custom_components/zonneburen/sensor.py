@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 from . import ZonneburenConfigEntry, ems_core, protocol
 from .const import CONF_SOORT, SIGNAAL_BIJGEWERKT, SOORT_LINK
 from .entiteit import ZonneburenEntiteit
+from .taal import kort as taal_kort
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ZonneburenConfigEntry, voeg_toe: AddEntitiesCallback) -> None:
@@ -24,7 +25,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZonneburenConfigEntry, v
         await async_setup_sensoren(entry, voeg_toe)
         return
     hub = entry.runtime_data
-    voeg_toe([WijkOverschot(hub), Beursprijs(hub), GedeeldDezeWeek(hub), Energieplan(hub), VerwachteBesparing(hub), Buurtbatterij(hub)])
+    voeg_toe([WijkOverschot(hub), Beursprijs(hub), GedeeldDezeWeek(hub), Energieplan(hub), VerwachteBesparing(hub), Buurtbatterij(hub),
+              PlanUitleg(hub), PlanAntwoord(hub)])
 
     # Per apparaat dat in het energieplan staat een sensor met zijn volgende blok. Het plan komt pas
     # na het verbinden binnen en kan later apparaten toevoegen: daarom bij elke verandering kijken.
@@ -296,3 +298,56 @@ class ApparaatPlan(ZonneburenEntiteit, SensorEntity):
             "volgende_van": blokken[0]["van"] if blokken else None, "volgende_tot": blokken[0]["tot"] if blokken else None,
             "blokken": blokken[:12],
         }
+
+
+class PlanUitleg(ZonneburenEntiteit, SensorEntity):
+    """Het plan in gewone taal. Met het taalmodel uit: de vaste zin uit de cijfers. De hele tekst staat in het
+    attribuut tekst (een toestand is hooguit 255 tekens)."""
+
+    _attr_icon = "mdi:text-box-outline"
+    _unrecorded_attributes = frozenset({"tekst", "vast"})
+
+    def __init__(self, hub) -> None:
+        super().__init__(hub, "plan_uitleg")
+
+    @property
+    def native_value(self) -> str | None:
+        taal = self.hub.taal
+        return taal_kort(taal.uitleg or taal.vast)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        taal = self.hub.taal
+        uit = {"zonneburen": "uitleg", "tekst": taal.uitleg or taal.vast, "vast": taal.vast,
+               "door_taalmodel": taal.uitleg is not None, "taalmodel_aan": taal.aan}
+        if taal.uitleg_reden:
+            uit["reden"] = taal.uitleg_reden
+        if taal.uitleg_op:
+            uit["bijgewerkt"] = dt_util.utc_from_timestamp(taal.uitleg_op).isoformat()
+        return uit
+
+
+class PlanAntwoord(ZonneburenEntiteit, SensorEntity):
+    """Het laatste antwoord op een vraag over het plan (stel de vraag met het tekstveld of de dienst)."""
+
+    _attr_icon = "mdi:chat-question-outline"
+    _unrecorded_attributes = frozenset({"antwoord", "vraag"})
+
+    def __init__(self, hub) -> None:
+        super().__init__(hub, "plan_antwoord")
+
+    @property
+    def native_value(self) -> str | None:
+        taal = self.hub.taal
+        if taal.bezig:
+            return "Even denken…"
+        return taal_kort(taal.antwoord or taal.antwoord_reden)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        taal = self.hub.taal
+        uit = {"zonneburen": "vraag", "vraag": taal.vraag, "antwoord": taal.antwoord, "vragen_over_vandaag": taal.over,
+               "bezig": taal.bezig}
+        if taal.antwoord_reden:
+            uit["reden"] = taal.antwoord_reden
+        return uit

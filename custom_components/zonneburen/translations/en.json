@@ -466,11 +466,20 @@
       },
       "link_swells": {
         "name": "Voltage swells"
+      },
+      "plan_uitleg": {
+        "name": "Energy plan explanation"
+      },
+      "plan_antwoord": {
+        "name": "Energy plan answer"
       }
     },
     "switch": {
       "energieplan_uitvoeren": {
         "name": "Carry out energy plan"
+      },
+      "uitleg_gewone_taal": {
+        "name": "Plain language explanation"
       }
     },
     "button": {
@@ -479,6 +488,17 @@
       },
       "energieplan_hervat": {
         "name": "Resume energy plan"
+      },
+      "plan_uitleggen": {
+        "name": "Explain the plan again"
+      },
+      "plan_nieuw_gesprek": {
+        "name": "New conversation about the plan"
+      }
+    },
+    "text": {
+      "plan_vraag": {
+        "name": "Question for your energy plan"
       }
     }
   },
@@ -494,6 +514,22 @@
     "deye_schrijven": {
       "title": "Zonneburen cannot set the time-of-use programs of your inverter",
       "description": "Setting the time-of-use programs of your Deye or Sunsynk failed three times in a row. Last error: {fout}\n\nCheck that the inverter is reachable (the Solarman integration) and that the chosen entities still exist, under Zonneburen → Configure → Home battery. This notice disappears by itself once it works again."
+    }
+  },
+  "services": {
+    "vraag_aan_plan": {
+      "name": "Ask your energy plan",
+      "description": "Ask a question about your home's energy plan. The language model on the Zonneburen server answers in plain language (at most 20 questions a day).",
+      "fields": {
+        "vraag": {
+          "name": "Question",
+          "description": "Your question, for example: why does my battery charge tonight?"
+        },
+        "config_entry_id": {
+          "name": "Hub",
+          "description": "Only needed if you have more than one Zonneburen hub."
+        }
+      }
     }
   }
 }

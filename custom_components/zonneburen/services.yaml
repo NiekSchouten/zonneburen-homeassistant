@@ -1,0 +1,13 @@
+vraag_aan_plan:
+  fields:
+    vraag:
+      required: true
+      example: "Waarom laadt mijn batterij vannacht?"
+      selector:
+        text:
+          multiline: true
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: zonneburen

@@ -35,6 +35,7 @@ STATUS_S = 15 * 60
 TRAAG_S = 20
 VERBINDING_WEG_S = 600
 HERSTART_S = 60
+FOUT_MELDEN_S = 10 * 60
 
 # Integraties die zelf een batterij plannen: twee regelaars werken elkaar tegen.
 ANDERE_EMS = ("emhass", "evcc", "predbat", "batterij_optimalisatie")
@@ -68,6 +69,11 @@ class EmsUitvoerder:
         self._bezig = False
         self._vermogens_gemeld = ""
         self._herstel_volgende = 0.0
+        # Stuurde de integratie de batterij toen Home Assistant stopte of vastliep? Dan na de herstart opruimen als
+        # er niet meteen weer gestuurd wordt: anders blijft het laatste setpunt staan. Bewaard in de store van de hub.
+        self.stuurde = False
+        self._fout_sinds: float | None = None
+        self._fout_gemeld = False
 
     # ------------------------------------------------------------------ Instellingen
 
@@ -164,11 +170,17 @@ class EmsUitvoerder:
         return bericht
 
     async def async_stop(self, afsluiten: bool) -> None:
-        """Bij herladen of verwijderen de eigen instellingen terug. Bij het afsluiten van Home Assistant niet:
-        dan stuurt de integratie na de herstart gewoon verder, en schrijven we niet twee keer voor niets."""
-        if self.is_deye() and self.gestart and not afsluiten:
-            await self.deye.herstel(wissen=True)
-            self.gestart = False
+        """Bij herladen of verwijderen de eigen instellingen terug.
+
+        Een Deye bij het afsluiten van Home Assistant niet: die heeft de opdracht alleen in een venster rond nu en stopt
+        er zelf mee; na de herstart stuurt de integratie gewoon verder. Een batterij met een setpunt wel: die houdt het
+        laatste setpunt vast zolang niemand het verandert, dus eerst terug naar zijn eigen stand."""
+        if self.is_deye():
+            if self.gestart and not afsluiten:
+                await self.deye.herstel(wissen=True)
+                self.gestart = False
+        elif self.gestart:
+            await self._stop("Home Assistant stopt" if afsluiten else "integratie herladen")
 
     def _beperking(self) -> str:
         if self.pauze_tot > time.time():
@@ -257,6 +269,9 @@ class EmsUitvoerder:
                     self._vorig_bat = opdracht.bat_w
         elif self.gestart:
             await self._stop(opdracht.afwijking or "geen plan")
+        else:
+            await self._ruim_op(nu)
+        self._bewaak_fout(sturen, nu)
 
         # Instellingen in Home Assistant veranderd: de server moet weten wat deze uitvoerder nu kan.
         if self.hub.verbinding.verbonden and json.dumps(self.vermogens(), sort_keys=True) != self._vermogens_gemeld:
@@ -300,6 +315,7 @@ class EmsUitvoerder:
             self._herstel_volgende = nu + 300
             if await self.deye.herstel(wissen=True):
                 self.hub._log(1, "Energieplan staat uit: je omvormer is teruggezet op je eigen instellingen")
+        self._bewaak_fout(self.mag_sturen() and self.gestart, nu)
 
         if self.hub.verbinding.verbonden and json.dumps(self.vermogens(), sort_keys=True) != self._vermogens_gemeld:
             self.hub._stuur_vermogens()
@@ -338,7 +354,13 @@ class EmsUitvoerder:
     def _apart(self) -> bool:
         return bool(self.opties.get(CONF_EMS_ONTLAAD))
 
+    def _markeer(self, aan: bool) -> None:
+        if self.stuurde != aan:
+            self.stuurde = aan
+            self.hub._bewaar()
+
     async def _start(self) -> None:
+        self._markeer(True)   # vóór het schrijven: ook een half gelukte start moet na een herstart worden opgeruimd
         if await self._modus(True):
             self.gestart, self.fout, self._vorig_bat, self._geschreven, self._richting = True, "", None, {}, None
             self.hub._log(1, f"Energieplan stuurt nu {self.opties.get(CONF_EMS_VERMOGEN)}")
@@ -346,14 +368,38 @@ class EmsUitvoerder:
             self._volgende_start = time.time() + HERSTART_S
         self.hub._stuur_vermogens()
 
-    async def _stop(self, waarom: str) -> None:
+    async def _stop(self, waarom: str) -> bool:
+        gelukt = True
         if self._apart():
-            await self._zet_richting(CONF_EMS_RICHTING_STOP)
-            await self._schrijf(0, True, self.opties.get(CONF_EMS_ONTLAAD))
-        await self._schrijf(0, True)
-        await self._modus(False)
+            gelukt &= await self._zet_richting(CONF_EMS_RICHTING_STOP)
+            gelukt &= await self._schrijf(0, True, self.opties.get(CONF_EMS_ONTLAAD))
+        gelukt &= await self._schrijf(0, True)
+        gelukt &= await self._modus(False)
         self.gestart, self._vorig_bat, self._geschreven, self._richting = False, None, {}, None
-        self.hub._log(0, f"Energieplan: batterij weer in eigen stand ({waarom})")
+        if gelukt:
+            self._markeer(False)
+        self.hub._log(0 if gelukt else 2, f"Energieplan: batterij weer in eigen stand ({waarom})" if gelukt
+                      else f"Energieplan: batterij terugzetten lukte niet ({self.fout or waarom}); wordt opnieuw geprobeerd")
+        return gelukt
+
+    async def _ruim_op(self, nu: float) -> None:
+        """Na een herstart: stuurde de integratie toen, en nu niet, dan de batterij terug in zijn eigen stand."""
+        if not self.stuurde or self.gestart or nu < self._herstel_volgende or not self.opties.get(CONF_EMS_VERMOGEN):
+            return
+        self._herstel_volgende = nu + HERSTART_S
+        await self._stop("na een herstart van Home Assistant")
+
+    def _bewaak_fout(self, sturen: bool, nu: float) -> None:
+        """Lukt sturen al tien minuten niet, dan hoort de bewoner het: de batterij doet misschien nog de vorige opdracht."""
+        if sturen and self.fout:
+            self._fout_sinds = self._fout_sinds or nu
+            if not self._fout_gemeld and nu - self._fout_sinds >= FOUT_MELDEN_S:
+                self._fout_gemeld = True
+                self.hub._meld(3, f"Batterij sturen lukt al 10 minuten niet: {self.fout}")
+            return
+        if self._fout_gemeld:
+            self.hub._meld(1, "Batterij sturen werkt weer")
+        self._fout_sinds, self._fout_gemeld = None, False
 
     async def _zet(self, opdracht: ems_core.Opdracht) -> bool:
         if self._apart():

@@ -457,3 +457,61 @@ def deye_wens(plan: Plan | None, vorig: Plan | None, nu: float, soc_nu: float | 
     # met zon en verbruik; daar schrijven we niets voor.
     return DeyeWens(False, min_pct, None, ZELFVERBRUIK, PLAN, "", k.bat_w, slot,
                     vermogen_w=max_ontlaad_w, max_ontlaad_a=deye_stroom(max_ontlaad_w, spanning))
+
+
+# ---------------------------------------------------------------------- Veilig als Home Assistant wegvalt
+
+# Een bijzondere opdracht (laden van het net, vasthouden, rust, terugleveren) staat alleen in een venster rond nu: van
+# een half uur terug tot anderhalf uur vooruit, op halve uren. De rest van de dag staat de rust-stand. Valt Home
+# Assistant weg, dan houdt de omvormer er na het venster zelf mee op. Zelfde regels als de Link-hub (deye_core).
+DEYE_VENSTER_VOOR, DEYE_VENSTER_NA = 30, 90
+DEYE_VASTE_TIJDEN = (0, 240, 480, 720, 960, 1200)
+
+
+def _in_venster(m: int, van: int, tot: int) -> bool:
+    return van <= m < tot if van <= tot else (m >= van or m < tot)
+
+
+def deye_venster(minuut: int) -> tuple[int, int]:
+    half = (minuut % 1440) // 30 * 30
+    return (half - DEYE_VENSTER_VOOR) % 1440, (half + DEYE_VENSTER_NA) % 1440
+
+
+def deye_indeling(minuut: int) -> list[tuple[int, bool]]:
+    """Zes programma's (begin in minuten, oplopend vanaf 0) en of elk de opdracht krijgt (anders rust)."""
+    van, tot = deye_venster(minuut)
+    punten = sorted({0, van, tot})
+    while len(punten) < 6:
+        # Het langste stuk halveren, op halve uren: het houdt dezelfde stand.
+        lengtes = [((punten[i + 1] if i + 1 < len(punten) else 1440) - p, i) for i, p in enumerate(punten)]
+        lengte, i = max(lengtes)
+        punten.insert(i + 1, punten[i] + lengte // 60 * 30)
+    return [(p, _in_venster(p, van, tot)) for p in punten]
+
+
+def deye_vast_venster(minuut: int) -> list[bool]:
+    """Met de vaste tijden (00:00, 04:00 ... 20:00): welke programma's het venster raken."""
+    van, tot = deye_venster(minuut)
+    uit = []
+    for i, begin in enumerate(DEYE_VASTE_TIJDEN):
+        eind = DEYE_VASTE_TIJDEN[i + 1] if i + 1 < 6 else 1440
+        uit.append(any(_in_venster(m, van, tot) for m in range(begin, eind, 30)))
+    return uit
+
+
+def deye_tijd(minuut: int) -> str:
+    return f"{minuut // 60:02d}:{minuut % 60:02d}:00"
+
+
+def deye_is_rust(wens: DeyeWens) -> bool:
+    """Gewoon zelfverbruik op de CT-meter (of de eigen stand): geen venster nodig, de vaste tijden blijven staan."""
+    return wens.herstel or (wens.stand == ZELFVERBRUIK and wens.werkmodus == CT and not wens.laden)
+
+
+def deye_rust(wens: DeyeWens, soc_nu: float | None, min_pct: float, max_ontlaad_w: float) -> DeyeWens:
+    """Wat buiten het venster staat. Bij Export First (de werkmodus geldt de hele dag) niet ontladen: de lading van nu
+    vasthouden, anders zou de batterij na het venster leeglopen naar het net."""
+    if wens.werkmodus == EXPORT:
+        vast = round(min(max(soc_nu, min_pct), 100)) if soc_nu is not None else 100
+        return DeyeWens(False, vast, None, VASTHOUDEN, wens.bron, "", 0, wens.slot, werkmodus=EXPORT, vermogen_w=0)
+    return DeyeWens(False, min_pct, None, ZELFVERBRUIK, wens.bron, "", 0, wens.slot, vermogen_w=max_ontlaad_w)
