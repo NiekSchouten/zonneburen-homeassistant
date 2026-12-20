@@ -128,10 +128,12 @@ class Taalmodel:
             self.antwoord_reden = str(fout)
             raise
         finally:
+            # Altijd: ook bij een fout ziet de sensor meteen waarom.
             self.bezig = False
             self.hub._bijgewerkt()
         if not antwoord.get("ok") or not isinstance(antwoord.get("tekst"), str):
             self.antwoord_reden = antwoord.get("reden") or "Het taalmodel gaf geen antwoord."
+            self.hub._bijgewerkt()
             raise TaalFout(self.antwoord_reden)
         self.antwoord, self.antwoord_op = antwoord["tekst"], time.time()
         self.gesprek = (self.gesprek + [{"b": True, "t": vraag}, {"b": False, "t": self.antwoord}])[-GESPREK:]

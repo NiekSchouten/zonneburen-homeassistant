@@ -33,12 +33,16 @@ async def hub(hass):
 
 
 async def antwoord_van_server(hass, hub, **velden):
-    """Wacht tot de integratie iets vraagt en antwoord zoals de server (HubTaalService)."""
-    for _ in range(50):
+    """Wacht op het volgende verzoek van de integratie en antwoord zoals de server (HubTaalService)."""
+    beantwoord = hub.__dict__.setdefault("beantwoord", set())
+    open_ = []
+    for _ in range(200):
         await asyncio.sleep(0)
-        if hub.verzoeken():
+        if open_ := [v for v in hub.verzoeken() if v["id"] not in beantwoord]:
             break
-    verzoek = hub.verzoeken()[-1]
+    assert open_, "de integratie vroeg niets"
+    verzoek = open_[0]
+    beantwoord.add(verzoek["id"])
     hub._verwerk(protocol.huis_topic(ADRES, "hub/taalantwoord"), json.dumps({"id": verzoek["id"], **velden}).encode())
     await hass.async_block_till_done()
     return verzoek
