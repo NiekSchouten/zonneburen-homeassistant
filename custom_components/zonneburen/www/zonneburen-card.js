@@ -57,7 +57,7 @@
 (function () {
   "use strict";
 
-  const VERSIE = "2.1.0";
+  const VERSIE = "2.2.0";
   // De integratie levert dit bestand zelf mee; staat het ook als resource in een dashboard, dan
   // laadt het twee keer. De eerste wint.
   if (customElements.get("zonneburen-card")) return;
@@ -674,6 +674,9 @@
     return dagen === 0 ? "Vandaag" : dagen === 1 ? "Morgen" : new Date(unix * 1000).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
   };
   const klem = (v, a, b) => Math.min(b, Math.max(a, v));
+  // Tekst van het taalmodel: alinea's, regels en **vet**; verder niets (alles wordt eerst ge-escaped).
+  const alineas = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split(/\n{2,}/).map((p) => `<p>${p.trim().replace(/\n/g, "<br>")}</p>`).join("");
+  const TAAL_SLEUTELS = ["uitleg_gewone_taal", "plan_uitleggen", "plan_nieuw_gesprek"];
 
   // Alleen sensoren van de integratie Zonneburen zelf. Een eigen sensor met toevallig dezelfde attributen
   // (bijvoorbeeld een plan van EMHASS met "kwartieren") mag geen kaart krijgen. Het entiteitenregister zegt
@@ -738,6 +741,7 @@
       if (!this.shadowRoot) {
         this.attachShadow({ mode: "open" });
         this.shadowRoot.addEventListener("click", (ev) => this._klik(ev));
+        this.shadowRoot.addEventListener("keydown", (ev) => this._toets(ev));
       }
       this._vorige = null;
       if (this._hass) this.hass = this._hass;
@@ -761,10 +765,21 @@
       if (sleutel === this._vorige) return;
       this._vorige = sleutel;
       this._id = id;
+      // Wat de bewoner aan het typen is, blijft staan als de kaart opnieuw tekent (elke minuut, of bij nieuwe gegevens).
+      const veld = this.shadowRoot.querySelector("[data-bewaar]");
+      const bewaard = veld ? { naam: veld.dataset.bewaar, waarde: veld.value, focus: this.shadowRoot.activeElement === veld,
+                               van: veld.selectionStart, tot: veld.selectionEnd } : null;
       this.shadowRoot.innerHTML = (st ? this._inhoud(st, hass) : this._leeg()) + `<style>${BASIS_STIJL}${this._stijl()}</style>`;
+      const nieuw = bewaard && this.shadowRoot.querySelector(`[data-bewaar="${bewaard.naam}"]`);
+      if (nieuw) {
+        nieuw.value = bewaard.waarde;
+        if (bewaard.focus) { nieuw.focus(); try { nieuw.setSelectionRange(bewaard.van, bewaard.tot); } catch (_e) { /* geen tekstveld */ } }
+      }
     }
 
+    _ververs() { this._vorige = null; if (this._hass) this.hass = this._hass; }
     _extraSleutel() { return ""; }
+    _toets() {}
     _stijl() { return ""; }
     _klik() {}
     _leeg() {
@@ -1283,22 +1298,106 @@
         { name: "entity", label: "Sensor Energieplan", selector: { entity: { integration: "zonneburen", domain: "sensor" } } },
         { name: "titel", label: "Titel", selector: { text: {} } },
         { name: "bediening", label: "Knoppen tonen (pauzeren, uitvoeren)", selector: { boolean: {} } },
+        { name: "taal", label: "Uitleg in gewone taal en vragen tonen", selector: { boolean: {} } },
       ];
     }
-    getCardSize() { return 4; }
+    getCardSize() { return 6; }
     _extraSleutel(hass, id) {
-      const sw = broer(hass, id, "energieplan_uitvoeren", "switch");
-      return sw && hass.states[sw] ? hass.states[sw].state : "";
+      return [["energieplan_uitvoeren", "switch"], ["uitleg_gewone_taal", "switch"], ["plan_uitleg", "sensor"], ["plan_antwoord", "sensor"]]
+        .map(([sleutel, domein]) => {
+          const e = broer(hass, id, sleutel, domein);
+          return e && hass.states[e] ? hass.states[e].state + "@" + hass.states[e].last_updated : "";
+        }).join("|");
     }
 
     _klik(ev) {
+      if (ev.target.closest("[data-vraag]")) { this._stuurVraag(); return; }
       const knop = ev.target.closest("[data-actie]");
       if (!knop || !this._hass) return;
       const [domein, sleutel] = knop.dataset.actie.split(":");
       const id = broer(this._hass, this._id, sleutel, domein);
       if (!id) return;
-      if (domein === "switch") this._hass.callService("switch", "toggle", { entity_id: id });
-      else this._hass.callService("button", "press", { entity_id: id });
+      const klaar = domein === "switch" ? this._hass.callService("switch", "toggle", { entity_id: id })
+        : this._hass.callService("button", "press", { entity_id: id });
+      if (!TAAL_SLEUTELS.includes(sleutel)) return;
+      // Uitleggen duurt soms een halve minuut: laat zien dat er iets gebeurt, en waarom het niet lukte.
+      this._taalFout = null;
+      this._taalBezig = sleutel;
+      this._ververs();
+      Promise.resolve(klaar)
+        .catch((fout) => { this._taalFout = (fout && fout.message) || "Dat lukte niet. Probeer het zo nog eens."; })
+        .finally(() => { this._taalBezig = null; this._ververs(); });
+    }
+
+    _toets(ev) {
+      if (!ev.target.matches || !ev.target.matches("[data-bewaar=vraag]")) return;
+      ev.stopPropagation(); // geen sneltoetsen van Home Assistant tijdens het typen
+      if (ev.key === "Enter") { ev.preventDefault(); this._stuurVraag(); }
+    }
+
+    async _stuurVraag() {
+      const veld = this.shadowRoot.querySelector("[data-bewaar=vraag]");
+      const vraag = veld ? veld.value.trim() : "";
+      const id = broer(this._hass, this._id, "plan_vraag", "text");
+      if (!vraag || !id || this._vraagBezig) return;
+      veld.value = "";
+      this._gesteld = vraag.slice(0, 255);
+      this._vraagBezig = true;
+      this._taalFout = null;
+      this._ververs();
+      try {
+        await this._hass.callService("text", "set_value", { entity_id: id, value: this._gesteld });
+      } catch (fout) {
+        this._taalFout = (fout && fout.message) || "De vraag kwam niet aan. Probeer het zo nog eens.";
+      } finally {
+        this._vraagBezig = false;
+        this._ververs();
+      }
+    }
+
+    // Het plan in gewone taal en vragen erover: alleen als de integratie het taalmodel kent (0.16 en later).
+    _taal(hass) {
+      if (this._config.taal === false) return "";
+      const uid = broer(hass, this._id, "plan_uitleg", "sensor");
+      if (!uid || !hass.states[uid]) return "";
+      const u = hass.states[uid].attributes || {};
+      const aid = broer(hass, this._id, "plan_antwoord", "sensor");
+      const an = (aid && hass.states[aid] && hass.states[aid].attributes) || {};
+      const sw = broer(hass, this._id, "uitleg_gewone_taal", "switch");
+      const aan = sw && hass.states[sw] ? hass.states[sw].state === "on" : u.taalmodel_aan === true;
+      const bezig = this._vraagBezig || an.bezig === true;
+      const vraag = this._vraagBezig ? this._gesteld : an.vraag;
+      const antwoord = bezig ? `<p class="denkt">Even denken…</p>` : an.antwoord ? alineas(an.antwoord) : an.reden ? `<p class="reden">${esc(an.reden)}</p>` : "";
+      const fout = this._taalFout && this._taalFout !== an.reden && this._taalFout !== u.reden ? `<div class="zb-melding">${esc(this._taalFout)}</div>` : "";
+      const knop = (actie, icoon, tekst, extra = "") => `<button class="taal-knop ${extra}" data-actie="${actie}" ${this._taalBezig ? "disabled" : ""}><ha-icon icon="${icoon}"></ha-icon>${tekst}</button>`;
+      const uitleggen = this._taalBezig === "plan_uitleggen" || this._taalBezig === "uitleg_gewone_taal";
+
+      const kop = `<div class="taal-kop">
+          <span><ha-icon icon="mdi:chat-processing-outline"></ha-icon>In gewone taal</span>
+          ${aan ? knop("button:plan_uitleggen", "mdi:refresh", uitleggen ? "Bezig…" : "Opnieuw uitleggen") : ""}
+        </div>`;
+      const uitleg = uitleggen && !u.door_taalmodel ? `<p class="denkt">Het plan wordt uitgelegd…</p>` : u.tekst ? alineas(u.tekst) : "";
+      if (!aan) {
+        return `<div class="taal">${kop}${uitleg}
+          <div class="taal-uit"><span>Wil je dat Zonneburen het plan in gewone woorden uitlegt, en dat je er vragen over kunt stellen?
+            ${u.reden ? `<small>${esc(u.reden)}</small>` : ""}</span>
+            ${sw ? knop("switch:uitleg_gewone_taal", "mdi:toggle-switch-off-outline", uitleggen ? "Bezig…" : "Zet aan", "hoofd") : ""}</div>${fout}</div>`;
+      }
+      const over = typeof an.vragen_over_vandaag === "number" ? an.vragen_over_vandaag : null;
+      return `<div class="taal">${kop}${uitleg}
+        ${u.reden && !u.door_taalmodel ? `<div class="zb-voet">${esc(u.reden)}</div>` : ""}
+        ${vraag ? `<div class="gesprek"><div class="v">${esc(vraag)}</div><div class="a">${antwoord}</div></div>` : ""}
+        ${fout}
+        <div class="vraag">
+          <input data-bewaar="vraag" maxlength="255" enterkeyhint="send" ${bezig || over === 0 ? "disabled" : ""}
+                 placeholder="${over === 0 ? "Je vragen voor vandaag zijn op" : "Vraag iets over je plan, bijv. waarom laadt hij vannacht?"}" aria-label="Vraag over je energieplan">
+          <button data-vraag ${bezig || over === 0 ? "disabled" : ""} aria-label="Vraag stellen"><ha-icon icon="mdi:send"></ha-icon></button>
+        </div>
+        <div class="taal-voet">
+          <span>${over !== null ? `Nog ${over} ${over === 1 ? "vraag" : "vragen"} vandaag. ` : ""}Het taalmodel ziet alleen de cijfers van je plan.</span>
+          <span>${vraag && !bezig ? knop("button:plan_nieuw_gesprek", "mdi:chat-plus-outline", "Nieuw gesprek", "link") : ""}${sw ? knop("switch:uitleg_gewone_taal", "mdi:toggle-switch", "Uitzetten", "link") : ""}</span>
+        </div>
+      </div>`;
     }
 
     _inhoud(st, hass) {
@@ -1354,6 +1453,7 @@
         ${a.waarschuwing ? `<div class="zb-melding">${esc(a.waarschuwing)}</div>` : ""}
         ${a.fout ? `<div class="zb-melding">${esc(a.fout)}</div>` : ""}
         ${knoppen}
+        ${this._taal(hass)}
       </ha-card>`;
     }
 
@@ -1383,6 +1483,37 @@
                           background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
         .knoppen button.aan { border-color: var(--zb-groen); color: var(--zb-groen); }
         .knoppen ha-icon { --mdc-icon-size: 18px; }
+        .taal { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--zb-lijn); display: grid; gap: 10px; }
+        .taal p { margin: 0 0 6px; line-height: 1.55; color: var(--primary-text-color); }
+        .taal p:last-child { margin-bottom: 0; }
+        .taal-kop { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .taal-kop > span { display: inline-flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 700; text-transform: uppercase;
+                           letter-spacing: .05em; color: var(--secondary-text-color); }
+        .taal-kop > span ha-icon { --mdc-icon-size: 18px; color: var(--zb-violet); }
+        .taal-knop { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--zb-lijn);
+                     background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); font: inherit; font-size: .78rem;
+                     font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .taal-knop ha-icon { --mdc-icon-size: 16px; }
+        .taal-knop.hoofd { border-color: var(--zb-violet); color: var(--zb-violet); padding: 7px 14px; font-size: .85rem; }
+        .taal-knop.link { border: 0; background: none; padding: 2px 4px; color: var(--secondary-text-color); }
+        .taal-knop[disabled] { opacity: .5; cursor: default; }
+        .taal-uit { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px;
+                    background: color-mix(in srgb, var(--zb-violet) 8%, var(--zb-zacht)); font-size: .88rem; color: var(--primary-text-color); }
+        .taal-uit small { display: block; margin-top: 2px; color: var(--secondary-text-color); }
+        .denkt { color: var(--secondary-text-color) !important; font-style: italic; }
+        .reden { color: var(--secondary-text-color) !important; }
+        .gesprek { display: grid; gap: 6px; }
+        .gesprek .v { justify-self: end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; font-size: .88rem;
+                      background: color-mix(in srgb, var(--zb-violet) 14%, var(--zb-zacht)); color: var(--primary-text-color); }
+        .gesprek .a { max-width: 92%; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--zb-zacht); font-size: .9rem; }
+        .vraag { display: flex; gap: 6px; }
+        .vraag input { flex: 1; min-width: 0; padding: 9px 14px; border-radius: 99px; border: 1px solid var(--zb-lijn); font: inherit; font-size: .9rem;
+                       background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); }
+        .vraag input:focus { outline: 2px solid var(--zb-violet); outline-offset: -1px; }
+        .vraag button { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--zb-violet); color: #fff; cursor: pointer; display: grid; place-items: center; }
+        .vraag button ha-icon { --mdc-icon-size: 18px; }
+        .vraag [disabled] { opacity: .55; cursor: default; }
+        .taal-voet { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .75rem; color: var(--secondary-text-color); }
         @container (max-width: 460px) { .cijfers { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ring { width: 86px; } }
       `;
     }

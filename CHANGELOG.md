@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.1
+
+**Herstart niet nodig:** alleen de kaarten zijn veranderd. Ververs de browser (Ctrl+F5).
+
+- **Het plan in gewone taal, op het overzicht.** De kaart *Je batterij*, het eerste blok van het tabblad Overzicht
+  in het paneel Energieplan, toont nu onderaan de uitleg van het plan in gewone woorden. Daaronder stel je een
+  vraag over je plan en zie je het antwoord, met knoppen *Opnieuw uitleggen*, *Nieuw gesprek* en *Uitzetten*.
+  Staat de uitleg uit, dan zie je de korte zin uit de cijfers en een knop om hem aan te zetten.
+- Op een eigen dashboard zet je dit deel uit met de optie *Uitleg in gewone taal en vragen tonen* van de kaart.
+
 ## 0.16.0
 
 **Herstart nodig:** ja, er is Python-code gewijzigd.
