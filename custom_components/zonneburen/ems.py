@@ -530,6 +530,8 @@ class EmsUitvoerder:
         heeft = self.heeft_batterij()
         if heeft is not None:
             uit["batterij"] = heeft
+        if self.plan is not None:
+            uit.update(ems_core.zon_begrenzen(self.plan, nu))
         if (m := self.meting) is not None:
             uit.update({k: round(v, 1) if k == "soc_nu" else round(v) for k, v in
                         (("soc_nu", m.soc), ("batterij_w", m.bat_w), ("net_w", m.net_w)) if v is not None})

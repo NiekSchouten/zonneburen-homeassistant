@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.18.0
+
+**Herstart nodig:** de sensor Energieplan heeft nieuwe kenmerken. Herstart Home Assistant na de update.
+
+- **Zonnepanelen begrenzen als terugleveren geld kost.** Is de terugleverprijs negatief, dan zegt het plan dat nu met
+  de kenmerken `zon_begrenzen` (waar of onwaar) en `zon_max_w` (wat je panelen dan mogen: je verbruik plus wat de
+  batterij laadt) op de sensor *Energieplan*. Met `zon_begrenzen_van` en `zon_begrenzen_tot` zie je het eerstvolgende
+  blok. Home Assistant begrenst je omvormer niet zelf; maak een automatisering die bijvoorbeeld *nul-export* van je
+  omvormer aanzet zolang `zon_begrenzen` waar is, en weer uit als het onwaar wordt (de namen van je sensor en schakelaar
+  kunnen anders zijn):
+
+  ```yaml
+  trigger:
+    - platform: template
+      value_template: "{{ state_attr('sensor.zonneburen_energieplan', 'zon_begrenzen') }}"
+  action:
+    - service: switch.turn_on
+      target: { entity_id: switch.mijn_omvormer_nul_export }
+  ```
+
 ## 0.17.0
 
 **Herstart nodig:** de integratie meldt nu of je huis een batterij heeft. Herstart Home Assistant na de update en
