@@ -57,7 +57,7 @@
 (function () {
   "use strict";
 
-  const VERSIE = "2.2.0";
+  const VERSIE = "2.3.0";
   // De integratie levert dit bestand zelf mee; staat het ook als resource in een dashboard, dan
   // laadt het twee keer. De eerste wint.
   if (customElements.get("zonneburen-card")) return;
@@ -840,7 +840,8 @@
       const besparingId = broer(hass, this._id, "verwachte_besparing", "sensor");
       const besparing = besparingId ? Number(hass.states[besparingId].state) : NaN;
       const pauze = a.pauzeTot && a.pauzeTot * 1000 > Date.now();
-      const status = pauze ? ["let-op", "Gepauzeerd tot " + tijd(a.pauzeTot)] : a.gestart ? ["goed", "Stuurt je batterij"]
+      const geenAccu = a.batterij === false;
+      const status = pauze ? ["let-op", "Gepauzeerd tot " + tijd(a.pauzeTot)] : a.gestart ? ["goed", geenAccu ? "Stuurt je apparaten" : "Stuurt je batterij"]
         : a.advies ? ["", "Alleen advies"] : a.actief ? ["goed", "Volgt het plan"] : ["", "Alleen advies"];
 
       let tijdlijn = "";
@@ -872,7 +873,7 @@
         const nuX = nu > t0 && nu < t1 ? `<line x1="${x(nu).toFixed(1)}" x2="${x(nu).toFixed(1)}" y1="${PT}" y2="${ST + SH}" class="nu"/><text x="${(x(nu) + 4).toFixed(1)}" y="${PT + PH + 12}" text-anchor="start" class="nu-t">nu</text>` : "";
         tijdlijn = `<svg viewBox="0 0 ${B} ${H + 16}" class="tijdlijn" role="img" aria-label="Tijdlijn van het energieplan">
           ${prijs}${raster}${tikken.join("")}
-          <path d="${vlak}" class="soc-vlak"/><path d="${lijn}" class="soc"/>
+          ${geenAccu ? "" : `<path d="${vlak}" class="soc-vlak"/><path d="${lijn}" class="soc"/>`}
           ${standen}${nuX}
         </svg>`;
       }
@@ -907,9 +908,9 @@
         ${a.fout ? `<div class="zb-melding">${esc(a.fout)}</div>` : ""}
         ${tijdlijn}
         <div class="legenda">
-          <span><i style="background:${KLEUR.lucht}"></i>Bijladen</span><span><i style="background:${KLEUR.groen}"></i>Uit de batterij</span>
+          ${geenAccu ? "" : `<span><i style="background:${KLEUR.lucht}"></i>Bijladen</span><span><i style="background:${KLEUR.groen}"></i>Uit de batterij</span>
           <span><i style="background:${KLEUR.violet}"></i>Bewaren</span><span><i style="background:${KLEUR.zon}"></i>Alleen zon</span>
-          <span><i class="lijn"></i>Lading</span><span><i style="background:linear-gradient(90deg,hsl(130 70% 45%),hsl(0 70% 45%))"></i>Prijs laag → hoog</span>
+          <span><i class="lijn"></i>Lading</span>`}<span><i style="background:linear-gradient(90deg,hsl(130 70% 45%),hsl(0 70% 45%))"></i>Prijs laag → hoog</span>
         </div>
         ${lijst ? `<h3 class="zb-h">De komende blokken</h3><ul class="blokken">${lijst}</ul>` : ""}
         ${banen}
@@ -1073,7 +1074,8 @@
         return `hsl(${(130 - f * 130).toFixed(0)} 65% 45% / .2)`;
       };
       const W = (w) => (typeof w !== "number" ? "–" : Math.abs(w) >= 1000 ? (Math.abs(w) / 1000).toFixed(1).replace(".", ",") + " kW" : Math.round(Math.abs(w)) + " W");
-      const kol = new Set(k.kolommen);
+      // Zonder batterij: geen kolommen batterij en lading.
+      const kol = new Set(a.batterij === false ? k.kolommen.filter((c) => c !== "batterij" && c !== "lading") : k.kolommen);
       const toon = (c) => kol.has(c);
 
       // ---- Samenvatting
@@ -1413,8 +1415,10 @@
       const pauze = a.pauzeTot && a.pauzeTot * 1000 > Date.now();
       const sw = broer(hass, this._id, "energieplan_uitvoeren", "switch");
       const uitvoeren = sw && hass.states[sw] ? hass.states[sw].state === "on" : null;
+      // Integratie 0.17+: batterij false = dit huis heeft geen batterij. Dan "Je huis" zonder ring.
+      const geenAccu = a.batterij === false;
       const status = pauze ? ["let-op", "mdi:pause-circle", "Gepauzeerd tot " + tijd(a.pauzeTot)]
-        : a.gestart ? ["goed", "mdi:check-circle", "Zonneburen stuurt je batterij"]
+        : a.gestart ? ["goed", "mdi:check-circle", geenAccu ? "Zonneburen stuurt je apparaten" : "Zonneburen stuurt je batterij"]
         : a.advies ? ["", "mdi:eye", "Alleen advies: zet de stand op Sturen in de webapp"]
         : a.actief ? ["goed", "mdi:check-circle", "Klaar om te sturen"]
         : uitvoeren === false ? ["let-op", "mdi:power", "Energieplan uitvoeren staat uit"]
@@ -1432,18 +1436,19 @@
         </div>`;
       return `<ha-card style="--k:${kleur}">
         <div class="held">
-          <div class="ring" style="--soc:${soc === null ? 0 : klem(soc, 0, 100)}">
+          ${geenAccu ? `<div class="ring huis"><div><ha-icon icon="mdi:home-lightning-bolt-outline"></ha-icon><small>geen batterij</small></div></div>`
+            : `<div class="ring" style="--soc:${soc === null ? 0 : klem(soc, 0, 100)}">
             <div><b>${soc === null ? "–" : procent(soc)}</b><small>lading</small></div>
-          </div>
+          </div>`}
           <div class="tekst">
-            <div class="boven">${esc(this._config.titel || "Je batterij")}</div>
+            <div class="boven">${esc(this._config.titel || (geenAccu ? "Je huis" : "Je batterij"))}</div>
             <div class="stand"><ha-icon icon="${PLAN_ICOON[stand] || "mdi:battery"}"></ha-icon>${esc(PLAN_ZIN[stand] || st.state)}</div>
             <span class="zb-chip ${status[0]}"><ha-icon icon="${status[1]}"></ha-icon>${esc(status[2])}</span>
             ${a.afwijking ? `<div class="afwijking">${esc(a.afwijking)}</div>` : ""}
           </div>
         </div>
-        <div class="cijfers">
-          <div><small>Batterij nu</small><b>${batTekst}</b></div>
+        <div class="cijfers${geenAccu ? " drie" : ""}">
+          ${geenAccu ? "" : `<div><small>Batterij nu</small><b>${batTekst}</b></div>`}
           <div><small>Net nu</small><b>${netTekst}</b></div>
           <div><small>Prijs nu</small><b>${prijs === null ? "–" : euro3(prijs)}</b></div>
           <div><small>Verwachte besparing</small><b>${isFinite(besparing) ? euro(Math.max(0, besparing)) : "–"}</b></div>
@@ -1473,6 +1478,9 @@
         .zb-chip ha-icon { --mdc-icon-size: 15px; }
         .afwijking { font-size: .8rem; color: var(--secondary-text-color); }
         .cijfers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+        .cijfers.drie { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .ring.huis { background: var(--zb-zacht); }
+        .ring.huis ha-icon { --mdc-icon-size: 34px; color: var(--zb-groen); justify-self: center; }
         .cijfers div { padding: 10px 12px; border-radius: 12px; background: var(--zb-zacht); min-width: 0; }
         .cijfers small { display: block; font-size: .7rem; font-weight: 600; color: var(--secondary-text-color); }
         .cijfers b { font-size: .98rem; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
@@ -1514,7 +1522,7 @@
         .vraag button ha-icon { --mdc-icon-size: 18px; }
         .vraag [disabled] { opacity: .55; cursor: default; }
         .taal-voet { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .75rem; color: var(--secondary-text-color); }
-        @container (max-width: 460px) { .cijfers { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ring { width: 86px; } }
+        @container (max-width: 460px) { .cijfers, .cijfers.drie { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ring { width: 86px; } }
       `;
     }
   }

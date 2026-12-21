@@ -491,6 +491,13 @@ class EmsUitvoerder:
         self._status_klaar = False
         self._status_op = time.time()
 
+    def heeft_batterij(self) -> bool | None:
+        if self.meting is not None and (self.meting.soc is not None or (self.meting.bat_w is not None and abs(self.meting.bat_w) > 1)):
+            return True
+        if self.plan is not None:
+            return self.plan.max_laad_w > 0 or self.plan.max_ontlaad_w > 0
+        return None
+
     def info(self) -> dict:
         nu = time.time()
         uit = {"plan": self.plan is not None, "actief": self.mag_sturen(), "gestart": self.gestart,
@@ -518,6 +525,11 @@ class EmsUitvoerder:
                 uit["beperking"] = beperking
         if self.is_deye() and self.deye.laatste_opdracht:
             uit["laatste_opdracht"] = self.deye.laatste_opdracht
+        # Heeft dit huis een batterij? Een plan zonder laad- en ontlaadvermogen, en geen lading gemeten: dan niet.
+        # De kaarten tonen dan "Je huis" in plaats van een lege ring.
+        heeft = self.heeft_batterij()
+        if heeft is not None:
+            uit["batterij"] = heeft
         if (m := self.meting) is not None:
             uit.update({k: round(v, 1) if k == "soc_nu" else round(v) for k, v in
                         (("soc_nu", m.soc), ("batterij_w", m.bat_w), ("net_w", m.net_w)) if v is not None})
