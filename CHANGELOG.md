@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.17.0
+
+**Herstart nodig:** de integratie meldt nu of je huis een batterij heeft. Herstart Home Assistant na de update en
+ververs daarna de browser (Ctrl+F5).
+
+- **Ook zonder batterij een goed overzicht.** Heeft je huis geen batterij, dan heet de eerste kaart *Je huis*, zonder
+  lege laadring en zonder het vak *Batterij nu*. De tijdlijn van het energieplan toont dan geen laadlijn en geen
+  batterijstanden, en de tabel per kwartier laat de kolommen *Batterij* en *Lading* weg. Het plan stuurt dan alleen
+  je apparaten.
 ## 0.16.1
 
 **Herstart niet nodig:** alleen de kaarten zijn veranderd. Ververs de browser (Ctrl+F5).

@@ -256,6 +256,20 @@ async def test_info_meldt_of_apparaten_het_energieplan_volgen(hass, hub):
     assert hub.ems.info()["apparaten"] is True
 
 
+async def test_info_meldt_of_het_huis_een_batterij_heeft(hass, hub):
+    from custom_components.zonneburen import ems_core
+    hub.ems.meting = None
+    hub.ems.plan = None
+    assert "batterij" not in hub.ems.info()
+    hub.ems.plan = ems_core.Plan("p", 0, 0, 0, 900, [])
+    assert hub.ems.info()["batterij"] is False
+    hub.ems.plan = ems_core.Plan("p", 0, 0, 0, 900, [], max_laad_w=3000, max_ontlaad_w=3000)
+    assert hub.ems.info()["batterij"] is True
+    hub.ems.plan = ems_core.Plan("p", 0, 0, 0, 900, [])
+    hub.ems.meting = ems_core.Meting(net_w=200, bat_w=None, soc=55)
+    assert hub.ems.info()["batterij"] is True
+
+
 async def test_webapp_kan_geen_slot_of_alarm_aanwijzen(hass, hub):
     assert "number" in hub._zet_instellingen({"haEntBatSet": "lock.voordeur"})
     assert "sensor" in hub._zet_instellingen({"haEntGrid": "alarm_control_panel.huis"})
