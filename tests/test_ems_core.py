@@ -150,6 +150,19 @@ def _eigen_plan(standen, t0=T0, bat_w=None, soc=None, plan_id="p"):
     return plan
 
 
+def test_zon_begrenzen_bij_een_negatieve_terugleverprijs():
+    rijen = [[ems_core.ZELFVERBRUIK, None, 0, 50, 0.2, p, z] for p, z in
+             ((0.05, None), (-0.02, 1200), (-0.03, 900), (0.04, None), (-0.01, 500))]
+    plan, fout = ems_core.lees_plan({"v": 1, "planId": "z", "gemaakt": T0 - 300, "geldigTot": T0 + len(rijen) * 900, "t0": T0,
+                                     "stap": 900, "grenzen": {"maxLaadW": 6000, "maxOntlaadW": 6000}, "s": rijen})
+    assert fout is None, fout
+    voor = ems_core.zon_begrenzen(plan, T0 + 60)
+    assert voor == {"zon_begrenzen": False, "zon_begrenzen_van": T0 + 900, "zon_begrenzen_tot": T0 + 3 * 900}
+    tijdens = ems_core.zon_begrenzen(plan, T0 + 900 + 60)
+    assert tijdens["zon_begrenzen"] is True and tijdens["zon_max_w"] == 1200
+    assert ems_core.zon_begrenzen(plan, T0 + 3 * 900 + 60)["zon_begrenzen_van"] == T0 + 4 * 900
+
+
 def test_een_nieuw_plan_dat_pas_bij_het_volgende_kwartier_begint_laat_het_vorige_doorlopen():
     vorig = _eigen_plan([ems_core.NETLADEN] * 4, plan_id="oud")
     # 75 s voor de grens komt het nieuwe plan binnen; het begint pas bij het kwartier hierna.

@@ -309,6 +309,31 @@ def blokken(plan: Plan, nu: float, maximaal: int = 6) -> list[dict]:
     return uit
 
 
+def zon_begrenzen(plan: Plan, nu: float) -> dict:
+    """Wanneer terugleveren geld kost (negatieve terugleverprijs): dan vraagt het plan de zonnepanelen te begrenzen.
+
+    Home Assistant begrenst zelf niets; met deze waarden kan de bewoner een automatisering maken voor zijn omvormer
+    ("nul-export" aan zolang zon_begrenzen waar is). zon_max_w is wat de panelen dan mogen: het verbruik van het huis
+    plus wat de batterij laadt.
+    """
+    i = plan.index(nu)
+    k = plan.kwartieren[i] if i >= 0 else None
+    uit: dict = {"zon_begrenzen": k is not None and k.zon_max_w is not None}
+    if k is not None and k.zon_max_w is not None:
+        uit["zon_max_w"] = round(k.zon_max_w)
+    # Het eerstvolgende aaneengesloten blok, vanaf nu
+    for j in range(max(i, 0), len(plan.kwartieren)):
+        if plan.kwartieren[j].zon_max_w is None:
+            continue
+        eind = j
+        while eind + 1 < len(plan.kwartieren) and plan.kwartieren[eind + 1].zon_max_w is not None:
+            eind += 1
+        uit["zon_begrenzen_van"] = plan.t0 + j * plan.stap
+        uit["zon_begrenzen_tot"] = plan.t0 + (eind + 1) * plan.stap
+        break
+    return uit
+
+
 BLOK_ZINNEN = {"laden": "Laden", "aan": "Aan", "aanraden": "Voorverwarmen", "blokkeren": "Pauze"}
 REDEN_ZINNEN = {"voorverwarmen": "Voorverwarmen", "voorkoelen": "Voorkoelen", "pauze": "Pauze, stroom is nu duur"}
 
