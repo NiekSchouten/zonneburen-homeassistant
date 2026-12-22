@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.0
+
+**Herstart nodig:** de nieuwe versie gaat pas werken na een herstart van Home Assistant.
+
+- **Geen verspringende status meer met een Link-hub erbij.** Heb je naast Home Assistant ook een Link-hub, dan meldden
+  ze allebei de stand van het energieplan aan de webapp, zonder te zeggen wie wat meldde. De webapp liet dan om de paar
+  minuten de andere zien, bijvoorbeeld “Je batterij wordt nog niet gestuurd” terwijl Home Assistant hem wel stuurt.
+  Home Assistant zegt nu bij elke melding dat hij van Home Assistant komt.
+
 ## 0.18.0
 
 **Herstart nodig:** de sensor Energieplan heeft nieuwe kenmerken. Herstart Home Assistant na de update.
