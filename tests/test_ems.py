@@ -60,6 +60,7 @@ async def test_voert_het_plan_uit_via_de_number_entiteit(hass, hub):
     assert aanroepen and aanroepen[-1].data == {"entity_id": "number.batterij", "value": -3000}
     status = hub.verstuurd("hub/planstatus")[-1]
     assert status["stand"] == "netladen" and status["bron"] == "plan" and status["planId"] == VOORBEELD["planId"]
+    assert status["uitvoerder"] == "homeassistant"   # naast een Link-hub houdt de webapp ze zo uit elkaar
     vermogens = hub.verstuurd("hub/vermogens")[-1]
     assert vermogens["uitvoerder"] == "homeassistant" and vermogens["niveau"] in ("A", "B") and "netladen" in vermogens["standen"]
 

@@ -475,7 +475,9 @@ class EmsUitvoerder:
     def _stuur_status(self, opdracht: ems_core.Opdracht, meting: ems_core.Meting) -> None:
         if not self.hub.verbinding.verbonden:
             return
-        bericht = {"stand": opdracht.stand, "bron": opdracht.bron if self.gestart else ems_core.TERUGVAL}
+        # "uitvoerder": een huis kan ook een Link-hub hebben die meldt; zo houdt de webapp de twee uit elkaar.
+        bericht = {"stand": opdracht.stand, "bron": opdracht.bron if self.gestart else ems_core.TERUGVAL,
+                   "uitvoerder": "homeassistant"}
         if self.plan:
             bericht["planId"] = self.plan.plan_id
         if opdracht.slot >= 0 and self.plan:
